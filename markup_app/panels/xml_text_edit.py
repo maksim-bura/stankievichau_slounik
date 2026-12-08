@@ -63,6 +63,7 @@ class XmlTextEdit(QTextEdit):
         self._d_span_sels = []
         self._non_d_underline = []
         self._non_d_target = None
+        self._non_d_include_d_hw = False
         self._target_hw = None
         self._separate_occurrences = False
         self._broken_link_spans = []
@@ -168,6 +169,16 @@ class XmlTextEdit(QTextEdit):
             return
         self._target_hw = (key, occurrence_index)
         self._non_d_underline = non_d_regions(text, a, b)
+        if self._non_d_include_d_hw:
+            seen = set(self._non_d_underline)
+            for match in find_hw_occurrences(text, key):
+                open_tag, close_tag = innermost_d_span(text, match.start())
+                if open_tag is None:
+                    continue
+                span = (open_tag['start'], close_tag['end'])
+                if span not in seen:
+                    seen.add(span)
+                    self._non_d_underline.append(span)
 
     def _compute_d_span_sels(self):
         if self._non_d_underline or self._target_hw is None:
@@ -547,9 +558,13 @@ class XmlTextEdit(QTextEdit):
         self._separate_occurrences = separate_occurrences
         self._non_d_underline = []
         self._non_d_target = None
+        self._non_d_include_d_hw = False
         text = self._scan_text()
         match = find_hw_occurrence(text, headword_norm, occurrence_index)
         if match is not None:
+            if innermost_d_span(text, match.start())[0] is None:
+                return self.mark_main_non_d(
+                    headword_norm, occurrence_index, separate_occurrences)
             caret = self.textCursor()
             caret.setPosition(match.start())
             self.setTextCursor(caret)
@@ -557,11 +572,12 @@ class XmlTextEdit(QTextEdit):
         self._refresh_selections()
         return bool(self._d_span_sels)
 
-    def mark_main_non_d(self, headword_norm, occurrence_index=0):
+    def mark_main_non_d(self, headword_norm, occurrence_index=0, separate_occurrences=False):
         self._target_hw = None
         self._d_span_sels = []
         self._non_d_underline = []
         self._non_d_target = (headword_norm, occurrence_index)
+        self._non_d_include_d_hw = not separate_occurrences
         text = self._scan_text()
         match = find_hw_occurrence(text, headword_norm, occurrence_index)
         if match is not None:
@@ -569,8 +585,13 @@ class XmlTextEdit(QTextEdit):
             caret.setPosition(match.start())
             self.setTextCursor(caret)
             self._scroll_line_to_top(match.start())
+            if separate_occurrences and innermost_d_span(text, match.start())[0] is not None:
+                self._target_hw = (headword_norm, occurrence_index)
+                self._separate_occurrences = True
+                self._non_d_target = None
+                self._non_d_include_d_hw = False
         self._refresh_selections()
-        return bool(self._non_d_underline)
+        return bool(self._non_d_underline) or bool(self._d_span_sels)
 
     def _try_synced_name_insert(self, event):
         if event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier):
@@ -656,6 +677,33 @@ class XmlTextEdit(QTextEdit):
         )
         return True
 
+    def _try_synced_name_delete_selection(self, event, cursor):
+        if event.modifiers() & (Qt.ControlModifier | Qt.MetaModifier):
+            return False
+        sel_a = cursor.selectionStart()
+        sel_b = cursor.selectionEnd()
+        if sel_a >= sel_b:
+            return False
+        tags = scan_tags(self._scan_text())
+        tag = next(
+            (t for t in tags
+             if not t['self_closing']
+             and t['name_start'] <= sel_a
+             and sel_b <= t['name_end']),
+            None,
+        )
+        if not tag:
+            return False
+        name = tag['name']
+        rel_a = sel_a - tag['name_start']
+        rel_b = sel_b - tag['name_start']
+        new_name = name[:rel_a] + name[rel_b:]
+        partner = partner_tag(tags, tag)
+        if not partner:
+            return False
+        self._apply_synced_name(new_name, tag, partner, caret_after_main=sel_a)
+        return True
+
     def _apply_synced_name(self, new_name, edited, partner, caret_after_main):
         net = len(new_name) - len(edited['name'])
         if partner['start'] >= edited['end']:
@@ -738,7 +786,7 @@ class XmlTextEdit(QTextEdit):
         self._reset_pending_pair()
 
         if cursor.hasSelection():
-            return False
+            return self._try_synced_name_delete_selection(event, cursor)
 
         text = self._scan_text()
         pos = cursor.position()

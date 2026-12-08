@@ -6,8 +6,7 @@ from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
 
-TOOLS_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = TOOLS_DIR.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_PATH = PROJECT_ROOT / 'dictionary_app' / 'data'
 DEFAULT_GLOB = '*.xml'
 DEFAULT_SNIPPET = 160

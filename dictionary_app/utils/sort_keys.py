@@ -1,4 +1,5 @@
 import re
+import unicodedata
 
 from dictionary_app.utils.constants import SEP_SORT_SENTINEL
 from dictionary_app.utils.remove_accents import APOSTROPHE_CHARS, COMBINING_ACUTE_MARKS
@@ -20,7 +21,8 @@ _ALPHABET_TOKENS = {
 _ENTRY_ID_SORT_RE = re.compile(r'_p(\d+)(?:_(\d+))?')
 
 _COMBINING_ACCENT_ORDS = set(COMBINING_ACUTE_MARKS)
-_SEPARATOR_RANKS = {'-': 0, ' ': 1, '|': 1}
+_SEPARATOR_RANKS = {'-': 0, ' ': 1}
+_PUNCTUATION_RANK = 0
 _LETTER_OFFSET = 2
 
 _SORT_IGNORED_CHAR_ORDS = set(APOSTROPHE_CHARS)
@@ -105,6 +107,11 @@ def alphabet_sort_key(text, sort_order=SORT_ORDER_STANDARD):
         if ord(ch) in _SORT_IGNORED_CHAR_ORDS:
             index += 1
             continue
+        if unicodedata.category(ch).startswith('P'):
+            rank_list.append(_PUNCTUATION_RANK)
+            case_flags.append(0)
+            index += 1
+            continue
         token = ch_lower
         if index + 1 < length:
             pair = text[index:index + 2].lower()
@@ -114,3 +121,9 @@ def alphabet_sort_key(text, sort_order=SORT_ORDER_STANDARD):
         case_flags.append(0 if token == text[index:index + len(token)] else 1)
         index += len(token)
     return rank_list, case_flags, accent_positions
+
+
+def headword_sequence_sort_key(text, sort_order=SORT_ORDER_STANDARD):
+    return tuple(
+        alphabet_sort_key(part, sort_order) for part in text.split('|')
+    )

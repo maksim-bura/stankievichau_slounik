@@ -5,9 +5,9 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QTimer
 from dictionary_app.format.link_handler import LinkHandler
-from dictionary_app.utils.normalize_headword import resolve_headword
+from dictionary_app.utils.normalize_headword import resolve_headword, result_headword
 from dictionary_app.utils.remove_accents import remove_accents
-from dictionary_app.utils.sort_keys import alphabet_sort_key, entry_id_sort_key
+from dictionary_app.utils.sort_keys import entry_id_sort_key, headword_sequence_sort_key
 from dictionary_app.utils.compile_search_regex import compile_search_regex
 import dictionary_app.format.format_entry as formatter
 from dictionary_app.format.highlight_formatter import PARAGRAPH_BREAK_KEY
@@ -76,7 +76,8 @@ class MainWindow(QMainWindow):
         self.search_box.activate.connect(
             lambda: self._on_keyboard_activate())
 
-        self.entry_viewer.navigation_bar.close_button.clicked.connect(self._dismiss_highlight)
+        self.entry_viewer.navigation_bar.close_button.clicked.connect(
+            self._dismiss_highlight)
 
         self.load_styles()
 
@@ -162,12 +163,15 @@ class MainWindow(QMainWindow):
                 entry_data = self.search_engine.get_entry_by_xml_id(headword)
                 if entry_data[0]:
                     result_to_display = entry_data
-                    resolved_id_headword = entry_data[1]
+                    resolved_id_headword = result_headword(entry_data)
 
         if result_to_display:
             result_to_display = self.search_engine.materialize_result(result_to_display) or result_to_display
             main_headword = remove_accents(self.search_engine.get_main_headword(result_to_display[0], result_to_display[2]))
             main_headword_display = self.search_engine.get_main_headword_display(result_to_display[0], result_to_display[2])
+            duplicate_main = self.search_engine.get_duplicate_main_headword(
+                result_to_display[0], result_to_display[2])
+            headword_display = result_headword(result_to_display)
             compare_to = target_headword
             highlight_word = resolved_id_headword or compare_to
 
@@ -181,9 +185,16 @@ class MainWindow(QMainWindow):
                 sense_headword = resolved_id_headword or compare_to or headword
                 formatter.set_target_senses(sense_parts, sense_headword)
                 applied_target = None
-            elif not from_navigation and highlight_word and highlight_word != main_headword:
-                formatter.set_target_subheadword(highlight_word)
-                applied_target = highlight_word
+            elif not from_navigation and highlight_word and (
+                    highlight_word != main_headword
+                    or duplicate_main is not None
+                    and remove_accents(highlight_word) == remove_accents(duplicate_main)):
+                target_word = duplicate_main if (
+                    duplicate_main is not None
+                    and remove_accents(highlight_word) == remove_accents(duplicate_main)
+                ) else highlight_word
+                formatter.set_target_subheadword(target_word)
+                applied_target = target_word
             else:
                 formatter.clear_target()
                 applied_target = None
@@ -193,13 +204,13 @@ class MainWindow(QMainWindow):
             self.current_display_target = applied_target
 
             entry_changed = result_to_display[0] != old_row_id \
-                or result_to_display[1] != old_headword
+                or headword_display != old_headword
             target_changed = applied_target != old_target
             senses_changed = not same_senses(sense_parts, old_senses)
             if not from_navigation and (entry_changed or target_changed or senses_changed):
                 if old_headword is None and self._last_preview_html:
                     old_headword = _PREVIEW_SENTINEL
-                self.entry_viewer.navigation_bar.push(result_to_display[1], sense_parts, old_headword,
+                self.entry_viewer.navigation_bar.push(headword_display, sense_parts, old_headword,
                                                       result_to_display[0], old_row_id,
                                                       applied_target, old_target, old_senses)
 
@@ -242,11 +253,15 @@ class MainWindow(QMainWindow):
                     result = self.search_engine.materialize_result(result) or result
                     self._highlight_entry = True
                     self._last_preview_html = self.entry_viewer.stored_html
-                    self.entry_viewer.navigation_bar.push(result[1], None, _PREVIEW_SENTINEL, result[0])
+                    self.entry_viewer.navigation_bar.push(result_headword(result), None, _PREVIEW_SENTINEL, result[0])
                     if anchor:
                         main_headword = self.search_engine.get_main_headword_display(result[0], result[2])
+                        duplicate_main = self.search_engine.get_duplicate_main_headword(
+                            result[0], result[2])
                         if anchor != main_headword:
                             formatter.set_target_subheadword(anchor)
+                        elif duplicate_main is not None and remove_accents(anchor) == remove_accents(duplicate_main):
+                            formatter.set_target_subheadword(duplicate_main)
                         else:
                             formatter.clear_target()
                     else:
@@ -512,7 +527,7 @@ class MainWindow(QMainWindow):
         html_parts = ['<body>']
         first_group = True
         sort_order = self.settings_button.get_sort_order()
-        for key, g in sorted(groups.items(), key=lambda kv: (alphabet_sort_key(kv[1]['sort_headword'], sort_order), entry_id_sort_key(kv[1]['sort_id']) or entry_id_sort_key(kv[1]['sort_hw_id']))):
+        for key, g in sorted(groups.items(), key=lambda kv: (headword_sequence_sort_key(kv[1]['sort_headword'], sort_order), entry_id_sort_key(kv[1]['sort_id']) or entry_id_sort_key(kv[1]['sort_hw_id']))):
             if not first_group:
                 html_parts.append('<br><br>')
             first_group = False
@@ -543,7 +558,7 @@ class MainWindow(QMainWindow):
         if result[2] is None:
             result = self.search_engine.materialize_result(result) or result
         self.current_display_xml = result[2]
-        self.current_display_headword = result[1]
+        self.current_display_headword = result_headword(result)
         self.current_display_row_id = result[0]
         self.entry_viewer.display_entry(result, formatter)
         should_highlight = self._highlight_entry or (self._search_pattern and self._highlighted_entry_id == result[0])

@@ -71,22 +71,26 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   narrows the list to unresolved duplicate groups. `apply_pressed` mirrors the
   check state into the `pressed` property.
 - **Duplicate resolution (`DuplicateResolver.filter` / `all_ids_resolved`):** rows
-  are grouped by `resolve_headword(headword, keep_acc)`; a group of ≥2 is shown
+  are grouped by `resolve_headword(result_headword(row), keep_acc)`; a group of ≥2 is shown
   only when UNRESOLVED. Resolved (hidden) when every member row maps to a distinct
   entry/`hw_xml_id` identity — dictionary rows contribute `entry_link` +
   `hw_xml_id`, sub-headword rows `entry_link` plus the `hw_xml_id`s matching their
-  `(main_entry_id, headword, link)`. `all_ids_resolved` requires every row to have
-  at least one id and no id to repeat. Genuinely distinct homonym entries are
-  hidden; colliding rows without distinct IDs stay listed.
+  `(main_entry_id, headword, link)`; when a row's headword matches the main
+  dictionary headword, it also gets the same-text sub-headword `hw_xml_id`s,
+  because identical result rows can represent that main/sub duplicate. `all_ids_resolved`
+  requires every row to have at least one id and that a distinct id can be
+  assigned to every row. Genuinely distinct homonym entries are hidden;
+  colliding rows without distinct IDs stay listed.
 - **Same-entry duplicate collapse (NORMAL list only):** with NO filter active
   (`_duplicates_toggle` off AND `_broken_mode is None`), `_display_results`
-  collapses rows sharing a DB entry id + accent-resolved headword via
+  collapses rows sharing a DB entry id + accent-resolved canonical headword via
   `collapse_with_identities` (first occurrence wins), then `_prefer_main_rows`
-  swaps a surviving sub-headword row for the entry's main-headword row when the
+  swaps a surviving sub-headword row for the entry's main-headword row (matched
+  by `dictionary.canonical_headword`) when the
   collapse hid it. Collation ranks accents, so an accented sub-headword (e.g.
   `чму́рыць` vs the main `чмуры́ць`) can sort first and become the entry's only
-  row; without the swap, clicking that row runs the sub-headword underline path
-  and an ambiguous non-`<d>` region draws nothing. It reuses the returned
+  row; the swap keeps that row anchored to the entry's main headword instead of
+  the alias. It reuses the returned
   identities for the model display rows (no second resolve); with either filter
   active the collapse is skipped and identities are computed once while the
   rows are built, so the 👯 groups/⛓️‍💥 flags are inspected per row. Clicking a
@@ -148,14 +152,26 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   `_on_uncheck_all` (closes the menu, unchecks everything); its dropdown anchors
   at the button's label baseline so it opens adjacent to the glyph. Shown on entry
   load (`_load_result`); `MarkupEditor.checked_toggle` is the `EditorPane` alias.
-  **Scrollbar-aware (preserve):** the overlay grid has tabs spanning two columns
-  with column 1 as a spacer; `_update_overlay_inset` sets that column's minimum
-  width to `overlay_right_inset(entry_wrapper, current_widget)` on both edits'
-  `verticalScrollBar().rangeChanged` and on `_on_tab_changed`, so the overlay
-  clears the active tab's scrollbar and sits flush right otherwise. The overlay is
-  a `QHBoxLayout` holding the checked toggle and Save button (left→right).
-- **Save button** (`_save_button`, `FLOPPY_MARKER` 💾) — same overlay, immediately
-  RIGHT of the checked toggle (`EditorPane.save_button`; aliases on
+  **Scrollbar-aware icon rail (preserve):** the overlay grid has tabs spanning
+  two columns with column 1 as a spacer; `_update_overlay_inset` sets that
+  column's minimum width to `overlay_right_inset(entry_wrapper,
+  current_widget)` on both edits' `verticalScrollBar().rangeChanged` and on
+  `_on_tab_changed`, so the overlay clears the active tab's scrollbar and sits
+  flush right otherwise. Both edits also keep a constant right viewport margin
+  of `BUTTON_SIZE.width()` and pin their document right margin to
+  `ICON_TEXT_MARGIN` (0), so text ends exactly at the icon rail instead of
+  scrolling underneath it; that strip is the reserved vertical rectangle the
+  overlay occupies, and the icon keeps the same visible allowance on its top,
+  right, and left (its own centered button padding). `QTextEdit.setHtml` and
+  `setPlainText` reset the root-frame margin (4 px default), so
+  `_pin_text_to_icon_strip` must run after EVERY document load — `set_entry`
+  (`setPlainText`), `_render_author` (`setHtml` + `justify_document`), and the
+  Author `ParseError` plain-text branch. Add it to any new load path or the
+  text/icon gap becomes uneven again. The overlay is a `QVBoxLayout` holding
+  the checked toggle ABOVE the Save button, so the rail costs one button width
+  instead of two.
+- **Save button** (`_save_button`, `FLOPPY_MARKER` 💾) — same overlay, directly
+  BELOW the checked toggle (`EditorPane.save_button`; aliases on
   `MarkupEditor` / `MarkupMainWindow`), borderless via
   `ENTRY_CHECKED_TOGGLE_STYLE`, tooltip `editor.save.tooltip`. Hidden until the
   entry is modified; `_on_content_changed` shows it, `_save_current` /
@@ -189,7 +205,9 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   `ROLE_ENTRY_LINK`, `ROLE_HEADWORD`, `ROLE_ENTRY_ID`, `ROLE_SOURCE_FILE`, and
   `ROLE_OCCURRENCE` (index among rows sharing the same
   `(entry_id, headword, entry_link)`, precomputed in `set_rows` and refreshed
-  after a save mutates rows).
+  after a save mutates rows). `DisplayRole` is the accent-resolved canonical
+  label; `ROLE_HEADWORD` stays the exact display headword for editor/source-block
+  matching and checked/broken-link keys.
 - `BorderDelegate` (`panels/border_delegate.py`) subclasses `ElidingDelegate` and
   owns visual state: background + left-border color per state, driven by
   `CheckedState.is_checked(source_file, entry_id, entry_link, headword,
@@ -210,7 +228,8 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   `ROLE_OCCURRENCE`, the index among rows sharing `(entry_id, headword,
   entry_link)`), so unresolved duplicate blocks and repeated same-entry rows
   stay independent while `entry_link` still separates collided/deduped
-  sub-headwords.
+  sub-headwords. The `headword` component is the display form from
+  `ROLE_HEADWORD`, not the canonical list label.
 - Persisted to `markup_app/services/build/markup_checked.json` via `CheckedState`.
 - `CheckedState.save()` runs on every toggle; writes UTF-8 with
   `ensure_ascii=False` and `indent=2`, creating the folder via
@@ -276,28 +295,42 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
 - **Plain-text paste enforced:** `setAcceptRichText(False)` +
   `canInsertFromMimeData` (text only) + `insertFromMimeData` → pasted HTML/rich
   content becomes plain text via `insertPlainText`.
-- Author render (`_render_author`): `ElementTree.fromstring` + `format_entry`; on
-  `ParseError` falls back to the raw XML as plain text.
+- Author render (`_render_author`): `ElementTree.fromstring` + `format_entry`;
+  `justify_document` applies block-level `Qt.AlignJustify` after the HTML is set
+  (CSS `text-align: justify` is ignored by this Qt build). The editable XML Text
+  pane stays left-aligned; on `ParseError` the raw XML is shown as plain text
+  left-aligned too.
 - **Sub-headword mark / d-span underline:** clicking a sub-headword row calls
   `mark_sub_hw(headword, occurrence)` — moves the caret to the Nth matching
   `<hw>` (normalized), scrolls its line to the TOP of the viewport
   (`_scroll_line_to_top`, clamped like the dictionary's `scrollToAnchor`), and
   draws an orange bottom-underline (`COLOR_D_SPAN_UNDERLINE` = `#c2571a`,
   `_compute_d_span_sels`) across the innermost `<d>` containing it. A `<hw>`
-  outside any `<d>` underlines the whole entry UNLESS the non-d region holds ≥2
-  `<hw>`s (then nothing — ambiguous). Clicking a MAIN row calls
-  `mark_main_non_d(headword, occurrence)`: with ≥1 `<d>`, underline the non-`<d>`
-  region(s) (`non_d_regions`, one segment per gap); with NO `<d>` draw nothing and
-  clear `_target_hw`. Both share `_target_hw`; `mark_sub_hw` clears
-  `_non_d_underline` and vice versa, and `_compute_d_span_sels` is suppressed
-  while `_non_d_underline` is non-empty. Same-entry duplicate rows differ by
+  outside any `<d>` is delegated to `mark_main_non_d` and underlines the same
+  non-`<d>` region(s), so non-first headwords are underlined too. Clicking a
+  MAIN row calls `mark_main_non_d(headword, occurrence, keep_acc,
+  separate_occurrences)`: with ≥1 `<d>`, underline the non-`<d>` region(s)
+  (`non_d_regions`, one segment per gap); with NO `<d>` draw nothing and clear
+  `_target_hw`. When occurrences are collapsed (`separate_occurrences=False`),
+  also underline the innermost `<d>` of every `<hw>` matching the clicked
+  headword, so a same-entry duplicate such as `ця́міць` inside `<d>` is
+  underlined too. In separate-occurrence mode, a main-row click on an `<hw>`
+  inside `<d>` underlines that `<hw>`'s innermost `<d>` span; outside `<d>` it
+  keeps only the non-`<d>` regions.
+  Inside-`<d>` marks use
+  `_target_hw`; outside-`<d>` marks use `_non_d_target` via
+  `_refresh_non_d_underline`; `mark_sub_hw` clears `_non_d_underline` and vice
+  versa, and `_compute_d_span_sels` is suppressed while `_non_d_underline` is
+  non-empty. Same-entry duplicate rows differ by
   `occurrence`: `ResultsListModel` precomputes each row's index among rows with
   the same `(entry_id, headword, entry_link)` triple (`ROLE_OCCURRENCE`) and
   `on_result_clicked` passes it to `_load_result`; the "already current" guard
   compares `current_occurrence` too. `_display_results` reloads the selected
   first row whenever `_separate_occurrences_mode()` changes, and the guard
   compares `current_separate_occurrences`, so switching between normal and
-  duplicates/broken views refreshes the underline without another click.
+  duplicates/broken views refreshes the underline without another click. These
+  marks use `ROLE_HEADWORD` exactly; canonical list labels never retarget the
+  editor.
 
 ### Link markers & dependency tooltip
 
@@ -338,17 +371,22 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
 - **Target set** (`link_marks_builder.build_link_marks(broken_links, text,
   entry_id)` → `(offsets, tooltips, highlights)`): marks `<entry>` when a resolved
   `<see>` row's `row[0]` (integer DB id) equals the current entry id; marks `<hw>`
-  when its `id` (row[3]) or normalized headword (row[1]) matches, or a local
-  `<g hw=…>` targets it. `highlights` maps each `<hw>` marker offset to the spans
+  when its `id` (row[3]) or canonical headword (row[1]) matches, or a local
+  `<g hw=…>` targets it. Current `<hw>` text is canonicalised with
+  `canonical_markup_text` before every comparison, so an `<omit>` child stays
+  displayed but never blocks a link (`<hw>заця́м<omit>-</omit>іць</hw>` matches
+  `<see>зацяміць</see>` and `<g hw="зацяміць">`). `highlights` maps each `<hw>`
+  marker offset to the spans
   of ALL `<g hw=…>` elements that resolve to that headword (attribute text match
   or `hw` id match); entry markers have no highlight spans. **Freshness gate:** for
   each resolved occ with
   `row[0] == entry_id`, `still_targets(occ)` verifies it would still resolve
   against the CURRENT text — `entry_attr` must match the current `<entry id=…>`
-  or a current `<hw>` text; `hw_attr` (without `entry_attr`) must match a current
-  hw id/text; a text-based see must have its sense-stripped normalized word in the
-  current hw norms. Failing occs are skipped, so editing an entry's `id` and saving
-  removes the emoji even though the DB still has the old row.
+  or a current canonical `<hw>` text; `hw_attr` (without `entry_attr`) must match a
+  current hw id/canonical text; a text-based see must have its sense-stripped
+  normalized word in the current canonical hw norms. Failing occs are skipped, so
+  editing an entry's `id` and saving removes the emoji even though the DB still
+  has the old row.
 - **Tooltip (rich text, `QEvent.ToolTip`):** `XmlTextEdit` sets
   `setMouseTracking(True)`; `viewportEvent` handles `QEvent.ToolTip` →
   `_link_mark_start` (bisect over the doc-position `_link_marks`, no text copy) →
@@ -420,7 +458,7 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   and the app's attribute reads (formatters, `extract_content_text`, DB
   build/search, broken-links, markup source cache). `ATTRIBUTES` (tag → ordered
   `(name, kind)`), `ATTR_*` constants. Currently `entry:id`, `hw:id,excl,keep-acc`, `g:hw`,
-  `see:entry,hw,syn`, `sense:n`, `ex:lang`, `i:lang,excl`, `p:lang`, `lang:code`. Add an attribute HERE
+  `see:entry,hw,syn`, `sense:n`, `ex:lang`, `i:lang,excl`, `p:lang`, `b:lang`, `lang:code`. Add an attribute HERE
   (and to `markup_app/data/MARKUP_PATTERNS.md`) and it appears everywhere.
   `<sense>` has NO `hw` attr. `sources.xml` (`section/@id`) is intentionally not
   in the registry.
@@ -458,9 +496,14 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
 ### Tag Buttons
 
 - Four groups (`TAG_BUTTON_GROUPS` in `markup_editor.py`):
-  [`d, hw, sep, n, g, sense, t, ex, st, src, see, lang`] + [`br`] + [`p, i, b`],
-  then the combining-accent block (`COMBINING_ACCENTS`: acute U+0301, grave
-  U+0300) on its right.
+  [`d, hw, sep, n, g, sense, t, ex, st, src, see, lang`] + [`br`] +
+  [`p, i, b`], then the combining-accent block (`COMBINING_ACCENTS`: acute U+0301,
+  grave U+0300) on its right. A `▼` button at the end of the first block opens a
+  dropdown with `TAG_DROPDOWN_TAGS` (tags that do not fit in that block: `omit`
+  and `entry`); picking a tag inserts it the same way as a toolbar button. The
+  arrow uses `TAG_BUTTON_STYLE` under the global `FONT_STACK`, like the other tag
+  buttons — it is a plain text glyph, not an emoji (see
+  `dictionary_app/AGENTS.md` → Startup Latency).
 - One `QHBoxLayout`: `EDITOR_TOOLBAR_SPACING` between buttons,
   `EDITOR_TOOLBAR_GAP` between groups, trailing `addStretch()`.
 - **Gap ceiling (preserve):** `EDITOR_TOOLBAR_GAP` (15px) is the largest gap
@@ -486,9 +529,15 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   Flow).
 - Wrapping: wrap selected text in `<tag>…</tag>`, else insert empty
   `<tag></tag>` with the cursor between. `insert_tag` special-cases
-  `SELF_CLOSING_TAGS` (`br`, `sep`) → `<tag />` with no selection handling
-  (ignoring any selection), `sense` → `<sense n="">`, `lang` → `<lang code="">`
-  (no selection: caret between the quotes; selection: wrapped).
+  `SELF_CLOSING_TAGS` (`br`, `sep`) → `<tag />` with the cursor AFTER the tag
+  and no selection handling (ignoring any selection), `sense` → `<sense n="">`,
+  `lang` → `<lang code="">` (no selection: caret between the quotes; selection:
+  wrapped).
+- **Focus stays in the editor (preserve):** `TagButton` and the dropdown arrow
+  are `Qt.NoFocus`, and every `insert_tag`/`insert_combining_accent` finally
+  refocuses the Text edit and calls `ensureCursorVisible()`. Without this a
+  real mouse click leaves focus on the button, so the caret exists in the
+  document but is not painted — the user sees "the cursor landed nowhere".
 - `sep` is the sort separator (`<sep />`) documented in `dictionary_app/AGENTS.md`
   → Collation Rules; it renders as an empty span and only affects collation.
 - Style: `TAG_BUTTON_STYLE` (transparent, no border, padding 2px 6px, hover
@@ -569,9 +618,10 @@ imported from `dictionary_app.db.build_database` (never re-derive paths).
   `verticalScrollBar().value()` before the edit and, for
   `Return`/`Enter` only, restores it when the value moved UP; downward movement
   (the new line below the viewport) is left to `ensureCursorVisible`.
-- **Tag buttons keep the viewport (`preserve`):** `EditorPane.insert_tag` caches
-  the vertical scrollbar value before the insertion and restores it after
-  `endEditBlock()`, so clicking a tag button never jumps the editor to the top.
+- **Tag buttons keep the viewport and focus (`preserve`):** `EditorPane.insert_tag`
+  caches the vertical scrollbar value before the insertion, restores it after
+  `endEditBlock()`, then refocuses the edit and reveals the caret, so clicking a
+  tag button neither jumps the editor to the top nor leaves an unpainted caret.
 
 ### Tag Name Renaming (`XmlTextEdit` open↔close mirroring)
 
@@ -579,11 +629,13 @@ Editing characters inside a tag's NAME updates the structurally paired partner
 tag on every keystroke.
 
 - **Triggers:** a name character (ASCII letter/digit/`_`) inserted, deleted
-  (Backspace/Delete), or replacing a selection lying entirely inside the tag NAME
-  region (between `<`/`</` and the first non-name char). Edits to attributes, to
-  `<`/`>` delimiters, or outside tags never mirror; the insertion point must be
-  inside the name inclusive of its end (appending at the name end mirrors; typing
-  a space right after the name does not).
+  (Backspace/Delete), a selection lying entirely inside the tag NAME region
+  deleted (Backspace/Delete), or such a selection replaced by a name character.
+  Edits to attributes, to `<`/`>` delimiters, or outside tags never mirror; the
+  insertion point must be inside the name inclusive of its end (appending at the
+  name end mirrors; typing a space right after the name does not). Selection
+  deletion uses the same mirror path; Ctrl/Meta-modified keys still fall through
+  to plain `QTextEdit`.
 - **Partner resolution:** structural stack pairing — `parse_xml_tags.scan_tags()`
   scans `<…>` spans (tolerating EMPTY names so the `<></>` transient works; `</>`
   is a closing tag, NOT self-closing) and `partner_tag()` matches open/close by
@@ -707,7 +759,10 @@ tag on every keystroke.
   `<hw>` text in a block
   (accent- and ё-normalized, case-preserving) — handles multi-`<hw>` entries.
   Case is preserved because case-distinct headwords are separate entries. `excl`
-  variants still match (an entry is loadable via either headword).
+  variants still match (an entry is loadable via either headword). It deliberately
+  uses the EXACT display `<hw>` text (not the canonical form), because
+  `SourceBlocks` indexes blocks by the display headword in `ROLE_HEADWORD` that
+  the list passes in; canonical text is used only by link analysis.
 - `<hw excl="true">` is not a `dictionary`/`sub_headwords` row, so it never
   appears in this list either — the entry is listed under its first non-excl
   `<hw>` only.
@@ -734,9 +789,9 @@ tag on every keystroke.
   `_sub_headword_cache` are invalidated on rebuild and after a save of that file.
   `_loaded_raw` grows one block per entry opened in a session and is popped only
   on source re-read failure.
-- `_is_sub_headword(result)` compares the row headword with `dictionary.headword`
-  for that id (cached in `_sub_headword_cache`); it decides `mark_sub_hw` vs
-  `mark_main_non_d`.
+- `_is_sub_headword(result)` compares the row's display headword with
+  `dictionary.headword` for that id (cached in `_sub_headword_cache`); it decides
+  `mark_sub_hw` vs `mark_main_non_d`. Canonical list labels are not used here.
 - Checked toggle updated on load (`_apply_checked_visual`); save button hidden.
 
 ### Entry List Order
@@ -761,8 +816,8 @@ tag on every keystroke.
   re-classify every `<see>` in the corpus on each click. The DB
   lookup layer it delegates to is `LinkIndexes` (`services/link_indexes.py`);
   the shared text/attribute helpers (`normalize_headword`, `row_norm`,
-  `strip_tags`, `split_sense_tail`, `attr_matches`) live in
-  `services/link_text.py`, and the `<hw>`/`<entry>`/`excl` regexes in
+  `strip_tags`, `split_sense_tail`, `split_attr_sense_tail`, `attr_matches`) live
+  in `services/link_text.py`, and the `<hw>`/`<entry>`/`excl` regexes in
   `utils/xml_patterns.py`.
 - **Span-level detection** (`_span_flags`): partitions a block into regions =
   each `<d>` span (keyed by its nearest `<d>` ancestor) + the non-d region
@@ -776,9 +831,13 @@ tag on every keystroke.
   - Parsing via `ElementTree`; on `ParseError` falls back to `_span_flags_regex`
     (whole block as one region, all gs unresolved).
 - **Headword index** = `dictionary` rows + `sub_headwords` rows (sub on par with
-  main), cached and invalidated with the flags. Matching uses `normalize_headword`
-  = `remove_accents(...)` (NEVER `ё`→`е`), quote-strip, `<n>`-tail append
-  mirroring the formatting link-target logic.
+  main), cached and invalidated with the flags. The rows select
+  `canonical_headword`, so matching uses the canonical form (no `<omit>`
+  content); block-side text is extracted with `canonical_markup_text`.
+  `normalize_headword` = `remove_accents(...)` (NEVER `ё`→`е`), quote-strip,
+  `<n>`-tail append mirroring the formatting link-target logic. The flag keys
+  use `row_norm` of the display `<hw>` text (so `_broken_filter` hashes
+  `row_norm(r[1])`), not the canonical label used only for `DisplayRole`.
 - **Attribute lookup indexes:** the same row cache feeds compact
   (single-value-first) hash indexes for rows-by-entry, raw and accent-stripped
   headwords, raw and accent-stripped links, and `hw_xml_id`. `entry=` resolves
@@ -789,14 +848,22 @@ tag on every keystroke.
 - **Sense-tail stripping** (`split_sense_tail`, applied to every see-word at the
   top of classification): removes a trailing Arabic-digit sense list and returns
   the numbers, so `<see>абразок 1, 2</see>` is checked as `абразок` with
-  `[1, 2]`. Roman numerals are NOT digits and stay on the word; a bare
-  `<see>грыжа <n>ІІ</n></see>` is checked as the FULL headword `грыжа ІІ`, so it
-  is `missing_links` when only plain `<hw>грыжа</hw>` exists.
+  `[1, 2]`. Attribute values get the same treatment through the stricter
+  `split_attr_sense_tail` (a comma/space separator is required, so IDs such as
+  `абора_p5_1` or `цяміць_p1264_1` keep their trailing digits), and the numbers
+  from `entry=`/`hw=` merge with the text's list: `<see hw="ця́мкі, 4">цямкі, 4</see>`
+  checks headword `ця́мкі` with sense `[4]`. Roman numerals are NOT digits and
+  stay on the word; a bare `<see>грыжа <n>ІІ</n></see>` is checked as the FULL
+  headword `грыжа ІІ`, so it is `missing_links` when only plain `<hw>грыжа</hw>`
+  exists.
 - **Reverse sense check** (`_finalize_resolved` + `_row_has_senses`): when a
   stripped see-word carried a sense list and resolves to a SINGLE row, the entry
   must contain EVERY listed sense (`<sense n="…">` attributes, inner `<n>1.</n>`
   text as fallback) before counting as resolved; any missing sense →
-  `missing_links`. Sees without a sense list skip this.
+  `missing_links`. Sees without a sense list skip this. `entry_senses()` uses the
+  same per-block entry-id resolution as the flag keys (`block_entry_ids`) and
+  unions the block's senses, so a colliding headword can never borrow or lose
+  another entry's sense list.
 - **`<see>` classification** (`_classify(word, entry_attr, hw_attr)`; attributes
   and inner text both quote-stripped):
   - **Attributes decide when present:** if `entry=` and/or `hw=` is given,
@@ -807,8 +874,9 @@ tag on every keystroke.
     This mirrors runtime: `wordattr:` navigates BY the attribute.
     - `entry=` resolves by ID, falling back to a headword accent-match; no match →
       **missing_links**; several entries → **unresolved_links**; exactly one →
-      narrow by `hw=` or by display text against that entry's `<hw>`s (0 →
-      **missing_links**, 1 → **resolved**, 2+ → **unresolved_links**).
+      narrow by `hw=` or by canonical text (no `<omit>` content) against that
+      entry's `<hw>`s (0 → **missing_links**, 1 → **resolved**, 2+ →
+      **unresolved_links**).
     - `hw=` alone resolves via `hw_xml_id` ID match or accent match: 1 →
       **resolved**, 0 → **missing_links**, 2+ → **unresolved_links**.
   - **No attributes** → EXACTLY ONE index row matching the see-word →
@@ -818,14 +886,20 @@ tag on every keystroke.
   - **Accent rule for `entry=`/`hw=` attributes:** an attr CONTAINING accents
     must equal the headword exactly (case+accents); an UNACCENTED attr matches
     accent-insensitively (`remove_accents` equality). Underscores stay literal.
-- **Row mapping**: each flagged span maps to the rows of its `<hw>`s. A block's
-  entry id is resolved by `<entry id>` else main-headword match; a block whose
-  headword collides (≥2 candidate entries) keys its flags by
-  `(source_file, None, hw_norm)` so all colliding rows match. `flags()` returns
-  `{(source_file, entry_id_or_None, row_norm): {flags}}`.
+- **Row mapping**: each flagged span maps ONLY to the rows of the `<hw>`s in its
+  own region (the `<d>` the problematic `<see>`/`<g>` belongs to, or the non-`<d>`
+  region), so a block's other headwords are not listed. A block's entry id is
+  resolved by `<entry id>` else main-headword match; when the headword collides
+  (≥2 candidate entries) `block_entry_ids` disambiguates by comparing the
+  whitespace-stripped block against each candidate's `entry_body.xml` (cached per
+  id), so flags carry the REAL entry id. Only when no body matches are all
+  candidates used; `flags()` never emits a `None` id, so a same-headword row from
+  another entry is not pulled in. `flags()` returns
+  `{(source_file, entry_id, row_norm): {flags}}`.
 - **Filtering**: `_broken_filter(results, mode)` matches a row by
-  `(source_file, id, norm)` else `(source_file, None, norm)`; `mode` may be a
-  string (`MODE_UNION` or one category) or an iterable of categories
+  `(source_file, id, norm)` only — there is no `None` fallback, so a
+  same-headword row from an entry without the problem is never pulled in. `mode`
+  may be a string (`MODE_UNION` or one category) or an iterable of categories
   (`expand_broken_mode`) — matched as an intersection against the row's flag SET,
   so a subset filters the union of its categories. `_broken_mode` is `None` (off)
   or a set. Applied in `_display_results` AFTER the duplicates filter, so
@@ -846,7 +920,7 @@ tag on every keystroke.
 
 ## Writing Conventions
 
-- No comments in code (hard rule; see `tools/DEVELOPMENT_PRACTICES.md`); private
+- No comments in code (hard rule; see `tools/docs/DEVELOPMENT_PRACTICES.md`); private
   methods use `_` prefix.
 - `markup_app/localization/strings.json` is manually maintained — never
   rewrite/reformat it; targeted key edits only (see `dictionary_app/AGENTS.md` →

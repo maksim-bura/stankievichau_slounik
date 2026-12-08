@@ -112,7 +112,7 @@ costs more than a few thousand tokens of reading.
   paths, and quirks are already in context or reachable by one `rg` for a
   single term. Re-reading a 15k-token doc to confirm one fact is the most
   expensive way to get it.
-- **`tools/SOFTWARE_OPTIMIZATION_TECHNIQUES.md` is a catalogue, not a
+- **`tools/docs/SOFTWARE_OPTIMIZATION_TECHNIQUES.md` is a catalogue, not a
   standing read.** Only for a performance/memory task, open the one section
   that matches the symptom; it is generic taxonomy and does not belong in
   every session's context.
@@ -133,14 +133,14 @@ restatement of §3.2 and §4.4; on conflict, those sections win.
 
 ```text
 Rules still apply; re-align:
-- Do not read AGENTS.md or tools/DEVELOPMENT_PRACTICES.md again — both are
+- Do not read AGENTS.md or tools/docs/DEVELOPMENT_PRACTICES.md again — both are
   already in context. One `rg` for a single fact.
 - Requests are the budget, not tokens: batch independent tool calls in one
   message; locate with `rg`, then read the narrow range.
 - Probe only the invisible. One probe script per task, at most three runs.
   Colours, spacing, hover and tooltip feel are mine to check.
-- Run `tools/check_cleanup.py --clean` (code) or
-  `tools/check_doc_references.py` (docs) once, at the end.
+- Run `tools/checks/check_cleanup.py --clean` (code) or
+  `tools/checks/check_doc_references.py` (docs) once, at the end.
 - Finish with what was verified and what I need to look at.
 ```
 
@@ -175,7 +175,7 @@ What must stay small is the number of probes and the size of each.
 
 - After a change, run the project's lint / typecheck / tests **if they exist**.
   This repo has no test runner or lint config; do not invent one. Use
-  `tools/check_cleanup.py` for the built-in checks (`compileall` and
+  `tools/checks/check_cleanup.py` for the built-in checks (`compileall` and
   `find_unused_imports.py`) and `--clean` to drop artifacts.
 - Link resolution (`<see>` classification, routing, headword/entry resolution) is
   verified with a targeted probe per §4.1, and visually with the markup app's
@@ -184,11 +184,11 @@ What must stay small is the number of probes and the size of each.
   counts, collation order vs. Python sort, incremental vs. full rebuild, and
   ё-sensitive lookups. Re-run the relevant checks when touching that layer.
 - If you can't verify something, say so explicitly instead of assuming success.
-- **Pure refactors:** bracket the work with `tools/snapshot_behavior.py --save`
+- **Pure refactors:** bracket the work with `tools/checks/snapshot_behavior.py --save`
   / `--check` (§9.14); it compares derived state (entries, searches, previews,
   sources, `<see>` outcomes), so a mismatch is a behavior change, not noise. The
   order of the change matters — see §8.16.
-- **Qt lifetime/font changes:** run `tools/check_pyside_traps.py` (§9.15) after
+- **Qt lifetime/font changes:** run `tools/checks/check_pyside_traps.py` (§9.15) after
   touching styles, documents, or text formats; it catches the ownership and
   font-family crashes documented in `dictionary_app/AGENTS.md`.
 
@@ -247,8 +247,8 @@ one glance is waste. Split the work:
   (print state), second after the fix, third only if a new change touched the
   same layer. A fourth run means the hypothesis is wrong — rewrite the probe
   smaller instead of re-running it.
-- **Run the standard checks once per task, at the end.** `tools/check_cleanup.py
-  --clean` after code changes and `tools/check_doc_references.py` after doc
+- **Run the standard checks once per task, at the end.** `tools/checks/check_cleanup.py
+  --clean` after code changes and `tools/checks/check_doc_references.py` after doc
   changes. Not after every edit.
 - **Report honestly what was and was not verified**, in one short paragraph:
   what the probe proved, and what is left to the user's eyes. "Not verified"
@@ -257,7 +257,7 @@ one glance is waste. Split the work:
   `QTextEditExtraSelection.cursor` / `.format` are properties, while
   `cursorRect()` / `position()` are methods. Probe the accessor once rather
   than assuming; a wrong call looks like a feature bug.
-- **A parity snapshot is not a visual pass.** `tools/snapshot_behavior.py`
+- **A parity snapshot is not a visual pass.** `tools/checks/snapshot_behavior.py`
   (§9.14) proves derived state; colours, spacing, hover, and first-paint feel
   still go to the user's manual pass.
 
@@ -347,13 +347,13 @@ and memory as first-class constraints throughout.
 - **Never touch real data**: dictionary XML (`dictionary_*.xml`, `sources.xml`,
   `data/dictionary/`) and the Belarusian text in localization JSON are
   off-limits. The DB rebuild reads XML only and must not rewrite it. Inspect it
-  with the read-only `tools/inspect_data.py` (§9.9) instead of reading whole
+  with the read-only `tools/corpus/inspect_data.py` (§9.9) instead of reading whole
   files into the conversation.
 - **Localization JSON is manually maintained** — edit individual keys only,
   never re-serialize or reformat.
 - **No comments in source code.** This codebase is comment-free by convention;
   rationale lives in the `.md` docs. (At cleanup: delete every comment.)
-  `tools/strip_comments.py` (§9.6) deletes them; no confirmation needed.
+  `tools/refactors/strip_comments.py` (§9.6) deletes them; no confirmation needed.
 
 ### 8.1 Naming and terminology
 
@@ -443,8 +443,8 @@ and memory as first-class constraints throughout.
   the scripts you actively rely on.
 - Delete code that became redundant as a result of the fixes: obsolete helpers,
   flags, branches, imports, parameters, CSS rules, localization keys.
-  `tools/find_unused_definitions.py` (§9.7) lists module-level functions and
-  classes nothing references; `tools/find_unused_imports.py` covers imports.
+  `tools/checks/find_unused_definitions.py` (§9.7) lists module-level functions and
+  classes nothing references; `tools/checks/find_unused_imports.py` covers imports.
   Resolve its hits by the flow in §9.7.
 - Delete **all comments** in code (hard rule above).
 
@@ -539,7 +539,7 @@ composing those primitives** — not by extending or aliasing a lower-level
   load) are already in. Re-measure at the real corpus size; the next
   scale-specific candidates are search/lookup latency at 200,000 headwords,
   markup-app document load, and the first-run full build.
-- **Reference catalog:** `tools/SOFTWARE_OPTIMIZATION_TECHNIQUES.md` is a
+- **Reference catalog:** `tools/docs/SOFTWARE_OPTIMIZATION_TECHNIQUES.md` is a
   menu of optimization techniques by level (architecture, algorithms, data
   structures, memory, I/O, databases, concurrency, deployment). Use it during
   refactors. It is guidance, not a mandate: measurement and the footprint rules
@@ -567,7 +567,7 @@ composing those primitives** — not by extending or aliasing a lower-level
 ### 8.9 .gitignore
 
 - Update it so build outputs, generated databases, caches, and scratch artifacts
-  remain untracked. Generated data exports go with them: `tools/*.xlsx`
+  remain untracked. Generated data exports go with them: `tools/exports/output/*.xlsx`
   (produced by the export scripts in §9.10) is ignored, while the scripts
   themselves stay tracked.
 
@@ -586,7 +586,7 @@ audit target, not only as a reference:
   longer work) should be cut or tightened.
 - **Verify the facts.** Check that named commands, paths, tools, and
   cross-references still exist and work (`rg` the symbols; run the command if it
-  is cheap). `tools/check_doc_references.py` (§9.8) resolves every `§N` section
+  is cheap). `tools/checks/check_doc_references.py` (§9.8) resolves every `§N` section
   and backticked repo path mechanically; it proves a reference *exists*, not that
   it points at the right place, so still read the passage it lands on.
 - **Ask the user about the ultimate choices.** Do not silently pick a winner for
@@ -611,13 +611,13 @@ Before starting any cleanup pass, **ask the user explicitly** which scope they
 want:
 
 - **Thorough (full codebase):** walk the entire repository against all of
-  Part II. Use `tools/plan_cleanup.py --scenario thorough` to build the
+  Part II. Use `tools/refactors/plan_cleanup.py --scenario thorough` to build the
   checklist from heuristics, then verify against reality. Treat the whole tree as
   in-scope.
 - **Quick (delta only):** restrict to files changed in the current cycle
   (`git diff --name-only` / `--since REF`). Still apply every rule that touches
   those files (naming, dead code, imports, constants, layering), but do not block
-  on unrelated long files. Use `tools/plan_cleanup.py --scenario quick`
+  on unrelated long files. Use `tools/refactors/plan_cleanup.py --scenario quick`
   to scope.
 
 State the choice and any constraints (behavior/design changes need consent per
@@ -637,17 +637,17 @@ every change:
 - **Constants/style:** no new inline magic values (see §8.7).
 - **App boundaries:** respect §8.8 (`markup_app/` deletable, mirror shared
   structure, isolate app-specific code).
-- **Tooling:** use `tools/read_codebase.py` to map unfamiliar areas,
-  `tools/rewrite_imports.py` for safe renames/moves, and
-  `tools/check_cleanup.py` to verify after structural changes. Run
-  `tools/strip_comments.py` after adding code that may carry comments, and
-  `tools/find_unused_definitions.py` before finishing a change that may have
+- **Tooling:** use `tools/refactors/read_codebase.py` to map unfamiliar areas,
+  `tools/refactors/rewrite_imports.py` for safe renames/moves, and
+  `tools/checks/check_cleanup.py` to verify after structural changes. Run
+  `tools/refactors/strip_comments.py` after adding code that may carry comments, and
+  `tools/checks/find_unused_definitions.py` before finishing a change that may have
   orphaned code. For
   `<see>` / link-resolution changes, use a targeted probe (§4.1) or the markup
   app's broken-links filter. For structural changes that must stay
-  behavior-neutral, bracket the work with `tools/snapshot_behavior.py
+  behavior-neutral, bracket the work with `tools/checks/snapshot_behavior.py
   --save`/`--check` (§9.14, order in §8.16); after touching Qt styles,
-  documents, or text formats, run `tools/check_pyside_traps.py` (§9.15).
+  documents, or text formats, run `tools/checks/check_pyside_traps.py` (§9.15).
 - **Scope discipline:** for a small change, do not do a full-cycle cleanup —
   fix the touched code to comply with these rules (no behavior change). If
   compliance requires a broader refactor, ask the user per §8.11.
@@ -656,7 +656,7 @@ every change:
 
 - **Import rewriting is the hazard:** bulk substring renames match suffixes
   (e.g. `.link_marks` inside longer names). Only rewrite import statements and
-  move symbols through `tools/rewrite_imports.py`.
+  move symbols through `tools/refactors/rewrite_imports.py`.
 - **Boundaries are hard:** `dictionary_app` must not import `markup_app`; share
   via `dictionary_app/` (e.g. `utils/normalize_headword`, `theme/styles`).
 - **One owner per rule:** duplicated logic drifts (quote sets, highlight
@@ -675,7 +675,7 @@ every change:
 - **Project docs**: use SCREAMING_SNAKE_CASE.md (e.g., `AGENTS.md`,
   `DEVELOPMENT_PRACTICES.md`, `MARKUP_PATTERNS.md`); nested docs reuse the same
   name (`dictionary_app/AGENTS.md`, `markup_app/AGENTS.md`,
-  `tools/DEVELOPMENT_PRACTICES.md`).
+  `tools/docs/DEVELOPMENT_PRACTICES.md`).
 - **Exempt**: README.md follows universal convention and remains unchanged.
 - All new project documentation must follow this rule. Do not use kebab-case, snake_case, or PascalCase for non-README markdown files.
 
@@ -685,7 +685,7 @@ Do the work in this order; each step makes the next one safer and cheaper:
 
 1. **Settle behavior first.** Finish or explicitly freeze functional changes
    before restructuring, so any diff can be attributed to one kind of work.
-2. **Capture derived behavior.** Run `tools/snapshot_behavior.py --save`
+2. **Capture derived behavior.** Run `tools/checks/snapshot_behavior.py --save`
    (§9.14) on the current code. A snapshot is the only parity oracle for state
    derived from the DB and the formatters; comparing rendered output against
    `git HEAD` only works for pure moves.
@@ -697,7 +697,7 @@ Do the work in this order; each step makes the next one safer and cheaper:
    scaffolding), so splitting earlier means splitting twice. Re-run the
    snapshot after each split; a pure move must keep it green.
 6. **Docs last.** Update `AGENTS.md`/this file only after the code stops moving,
-   then run `tools/check_doc_references.py` (§9.8).
+   then run `tools/checks/check_doc_references.py` (§9.8).
 
 Never treat "the refactor is neutral" as a reason to skip the snapshot: a green
 snapshot proves neutrality, a red one means either the change was not neutral or
@@ -724,6 +724,30 @@ something was hard at the time:
 - **Report removals.** List deleted crutches in the change report so the user
   can veto one that was in fact planned.
 
+### 8.18 Distribution and release guardrails
+
+The Python project is the development/test source of truth; distributed targets
+(Windows `.exe`, static web, mobile wrapper) ship **release artifacts**, not a
+live rebuild environment.
+
+- **Keep core rules portable.** Search, collation, normalization, highlighting,
+  entry formatting, schema/build rules, and data invariants belong in Qt-free,
+  reusable modules (`db/`, `format/`, and Qt-free `utils/`). UI layers consume
+  them; do not hide dictionary behavior only in a Qt widget.
+- **Artifacts are outputs, not runtime state.** Distributed apps load a static,
+  read-only `dictionary.db` and/or exported data produced from the XML/source
+  build path. They must not depend on writable source XML, on rebuilding the DB
+  on end-user machines, or on dev-only paths.
+- **Behavior changes travel with the build/export path.** A change to schema,
+  collation, exclusions, highlighting, rendering, or data shape is incomplete
+  until the corresponding artifact builder/exporter and its verification are
+  updated.
+- **Version releases explicitly.** Ship an app version and an artifact/data
+  version (separate from, or alongside, DB `schema_meta.schema_version`). Bump
+  compatibility when schema/format changes; bump content/build version when data
+  is refreshed. Prefer versioned releases over feature flags unless a real
+  rollout/kill-switch need appears.
+
 # Part III — Repository tools
 
 The scripts in this folder are reusable across projects: pass `--root`,
@@ -737,26 +761,26 @@ applications and is not gitignored. Nothing in `dictionary_app/` or
 
 | script | purpose | example |
 |---|---|---|
-| `read_codebase.py` | build a symbol map of the repo (see below) | `py -3 tools/read_codebase.py --root .` |
-| `plan_cleanup.py` | heuristic cleanup checklist (see below) | `py -3 tools/plan_cleanup.py --scenario thorough` |
-| `rewrite_imports.py` | safe import renames/moves/splits | `py -3 tools/rewrite_imports.py plan.json` |
-| `find_unused_imports.py` | AST scan for unused imports | `py -3 tools/find_unused_imports.py .` |
-| `check_cleanup.py` | run the built-in checks, then clean artifacts | `py -3 tools/check_cleanup.py --clean --status` |
-| `strip_comments.py` | delete source comments (see below) | `py -3 tools/strip_comments.py` |
-| `find_unused_definitions.py` | module-level defs/classes nothing references (see below) | `py -3 tools/find_unused_definitions.py` |
-| `check_doc_references.py` | unresolved `§` sections and repo paths in docs (see below) | `py -3 tools/check_doc_references.py` |
-| `inspect_data.py` | read-only data queries: counts, lookup, duplicates, attribute census (see below) | `py -3 tools/inspect_data.py --count` |
+| `read_codebase.py` | build a symbol map of the repo (see below) | `py -3 tools/refactors/read_codebase.py --root .` |
+| `plan_cleanup.py` | heuristic cleanup checklist (see below) | `py -3 tools/refactors/plan_cleanup.py --scenario thorough` |
+| `rewrite_imports.py` | safe import renames/moves/splits | `py -3 tools/refactors/rewrite_imports.py plan.json` |
+| `find_unused_imports.py` | AST scan for unused imports | `py -3 tools/checks/find_unused_imports.py .` |
+| `check_cleanup.py` | run the built-in checks, then clean artifacts | `py -3 tools/checks/check_cleanup.py --clean --status` |
+| `strip_comments.py` | delete source comments (see below) | `py -3 tools/refactors/strip_comments.py` |
+| `find_unused_definitions.py` | module-level defs/classes nothing references (see below) | `py -3 tools/checks/find_unused_definitions.py` |
+| `check_doc_references.py` | unresolved `§` sections and repo paths in docs (see below) | `py -3 tools/checks/check_doc_references.py` |
+| `inspect_data.py` | read-only data queries: counts, lookup, duplicates, attribute census (see below) | `py -3 tools/corpus/inspect_data.py --count` |
 | `digraph_export.py` | shared xlsx writer + digraph row builders; imported, no CLI (see below) | — |
-| `export_hw_digraphs.py` | every `<hw>` containing `дз`/`дж` → xlsx | `py -3 tools/export_hw_digraphs.py` |
-| `export_hw_separated_digraphs.py` | every `<hw>` whose digraph is split by `<sep />` → xlsx | `py -3 tools/export_hw_separated_digraphs.py` |
-| `export_see_hw.py` | every `<see hw="…">` with its entry's main headword → xlsx | `py -3 tools/export_see_hw.py` |
-| `search_xml.py` | grep-like recursive text search across the marked-up XML corpus (see below) | `py -3 tools/search_xml.py "слова"` |
-| `search_xml_app.pyw` | double-clickable window around `search_xml.py`: type a query, press Enter, see headwords and snippets (see below) | double-click `tools/search_xml_app.pyw` |
-| `fix_tag_punctuation.py` | move punctuation that follows a closing tag inside that tag, one reviewed candidate at a time; adjacent `<src>` runs and separator-separated plain `<g>` elements are reviewed as one merge candidate; a dash is never left inside a tag; `sources.xml` is skipped (see below) | `py -3 tools/fix_tag_punctuation.py` (Enter = skip, `y` = accept, `forget` = hide for these headwords, `write: <text>` = custom replacement; `--apply` accepts all) |
-| `compare_raw_markup.py` | raw-OCR vs marked-up XML: coverage per letter and convention census (see below) | `py -3 tools/compare_raw_markup.py --coverage` |
-| `check_hallucinations.py` | incremental raw-OCR vs XML audit for hallucinated content, sources, and element order (see below) | `py -3 tools/check_hallucinations.py --dry-run` |
-| `snapshot_behavior.py` | golden JSON of derived dictionary/search/sources/`<see>` behavior (see below) | `py -3 tools/snapshot_behavior.py --save` then `--check` |
-| `check_pyside_traps.py` | AST scan for Qt style-ownership, font, and document traps (see below) | `py -3 tools/check_pyside_traps.py` |
+| `export_hw_digraphs.py` | every `<hw>` containing `дз`/`дж` → xlsx | `py -3 tools/exports/export_hw_digraphs.py` |
+| `export_hw_separated_digraphs.py` | every `<hw>` whose digraph is split by `<sep />` → xlsx | `py -3 tools/exports/export_hw_separated_digraphs.py` |
+| `export_see_hw.py` | every `<see hw="…">` with its entry's main headword → xlsx | `py -3 tools/exports/export_see_hw.py` |
+| `search_xml.py` | grep-like recursive text search across the marked-up XML corpus (see below) | `py -3 tools/corpus/search_xml.py "слова"` |
+| `search_xml_app.pyw` | double-clickable window around `search_xml.py`: type a query, press Enter, see headwords, snippets and the highlighted matching line (see below) | double-click `tools/corpus/search_xml_app.pyw` |
+| `fix_tag_punctuation.py` | move punctuation that follows a closing tag inside that tag, one reviewed candidate at a time; adjacent `<src>` runs and separator-separated plain `<g>` elements are reviewed as one merge candidate; a dash is never left inside a tag; `sources.xml` is skipped (see below) | `py -3 tools/corpus/fix_tag_punctuation.py` (Enter = skip, `y` = accept, `forget` = hide for these headwords, `write: <text>` = custom replacement; `--apply` accepts all) |
+| `compare_raw_markup.py` | raw-OCR vs marked-up XML: coverage per letter and convention census (see below) | `py -3 tools/corpus/compare_raw_markup.py --coverage` |
+| `check_hallucinations.py` | incremental raw-OCR vs XML audit for hallucinated content, sources, and element order (see below) | `py -3 tools/corpus/check_hallucinations.py --dry-run` |
+| `snapshot_behavior.py` | golden JSON of derived dictionary/search/sources/`<see>` behavior (see below) | `py -3 tools/checks/snapshot_behavior.py --save` then `--check` |
+| `check_pyside_traps.py` | AST scan for Qt style-ownership, font, and document traps (see below) | `py -3 tools/checks/check_pyside_traps.py` |
 
 ### 9.1 `read_codebase.py` — map a repo quickly
 
@@ -776,8 +800,8 @@ Outputs: `code_map.txt` (imports/classes/functions/methods with line ranges),
 (`name<TAB>path:line<TAB>kind`).
 
 ```powershell
-$env:PYTHONUTF8="1"; py -3 tools/read_codebase.py --root .
-py -3 tools/read_codebase.py --query "def on_link_clicked" --context 5
+$env:PYTHONUTF8="1"; py -3 tools/refactors/read_codebase.py --root .
+py -3 tools/refactors/read_codebase.py --query "def on_link_clicked" --context 5
 ```
 
 ### 9.2 `plan_cleanup.py` — scope + heuristics
@@ -797,8 +821,8 @@ private cross-module imports, one-module folders, folder/file name duplication,
 repeated string literals.
 
 ```powershell
-py -3 tools/plan_cleanup.py --scenario thorough
-py -3 tools/plan_cleanup.py --scenario quick --since HEAD
+py -3 tools/refactors/plan_cleanup.py --scenario thorough
+py -3 tools/refactors/plan_cleanup.py --scenario quick --since HEAD
 ```
 
 ### 9.3 `rewrite_imports.py` — safe renames/moves/splits
@@ -822,8 +846,8 @@ parenthesized imports are re-wrapped to `<= 96` columns, and `__future__` import
 are untouched. Runs `compileall` after `--apply`.
 
 ```powershell
-py -3 tools/rewrite_imports.py plan.json
-py -3 tools/rewrite_imports.py plan.json --apply
+py -3 tools/refactors/rewrite_imports.py plan.json
+py -3 tools/refactors/rewrite_imports.py plan.json --apply
 ```
 
 ### 9.4 `find_unused_imports.py` — unused import scan
@@ -832,7 +856,7 @@ AST scan for unused imports; skips `__init__`, build/test artifacts, and honors
 `__all__` and `TYPE_CHECKING`. Exits `1` if any are found.
 
 ```powershell
-py -3 tools/find_unused_imports.py .
+py -3 tools/checks/find_unused_imports.py .
 ```
 
 ### 9.5 `check_cleanup.py` — verify + clean
@@ -853,8 +877,8 @@ appear in the output.
 
 ```powershell
 $env:PYTHONUTF8="1"; $env:QT_QPA_PLATFORM="offscreen"
-py -3 tools/check_cleanup.py
-py -3 tools/check_cleanup.py --probes "$env:TEMP\opencode" --clean --status
+py -3 tools/checks/check_cleanup.py
+py -3 tools/checks/check_cleanup.py --probes "$env:TEMP\opencode" --clean --status
 ```
 
 ### 9.6 `strip_comments.py` — delete source comments
@@ -877,8 +901,8 @@ Exits `0` after cleaning (also when there was nothing to delete) and `1` only
 when a file cannot be read, parsed, or safely rewritten.
 
 ```powershell
-py -3 tools/strip_comments.py
-py -3 tools/strip_comments.py --dry-run
+py -3 tools/refactors/strip_comments.py
+py -3 tools/refactors/strip_comments.py --dry-run
 ```
 
 ### 9.7 `find_unused_definitions.py` — dead definition scan
@@ -912,8 +936,8 @@ Resolve every hit the same way:
    consent for those doc edits (§8.11).
 
 ```powershell
-py -3 tools/find_unused_definitions.py
-py -3 tools/find_unused_definitions.py --kinds def,class,constant --ignore '^main$'
+py -3 tools/checks/find_unused_definitions.py
+py -3 tools/checks/find_unused_definitions.py --kinds def,class,constant --ignore '^main$'
 ```
 
 ### 9.8 `check_doc_references.py` — doc cross-reference check
@@ -947,9 +971,9 @@ Exits `1` on any unresolved reference. It proves a reference resolves, never tha
 it points at the right content — read the target when the meaning matters.
 
 ```powershell
-py -3 tools/check_doc_references.py
-py -3 tools/check_doc_references.py --sections-from docs/index.md
-py -3 tools/check_doc_references.py --checks sections
+py -3 tools/checks/check_doc_references.py
+py -3 tools/checks/check_doc_references.py --sections-from docs/index.md
+py -3 tools/checks/check_doc_references.py --checks sections
 ```
 
 ### 9.9 `inspect_data.py` — query data files read-only
@@ -976,11 +1000,11 @@ at runtime as the most common child of the root element.
 
 ```powershell
 $env:PYTHONUTF8="1"
-py -3 tools/inspect_data.py --count
-py -3 tools/inspect_data.py --lookup "ча́паць" --limit 5
-py -3 tools/inspect_data.py --lookup "чохаўка" --context 1
-py -3 tools/inspect_data.py --duplicates entry/id
-py -3 tools/inspect_data.py --attribute-audit --tag hw
+py -3 tools/corpus/inspect_data.py --count
+py -3 tools/corpus/inspect_data.py --lookup "ча́паць" --limit 5
+py -3 tools/corpus/inspect_data.py --lookup "чохаўка" --context 1
+py -3 tools/corpus/inspect_data.py --duplicates entry/id
+py -3 tools/corpus/inspect_data.py --attribute-audit --tag hw
 ```
 
 Use it before reading a data file: one count or lookup replaces a 6k–44k-token
@@ -1009,7 +1033,7 @@ opened, and nothing is written except the workbook.
   - `write_workbook(rows, output_name, headers=HEADERS,
     column_widths=COLUMN_WIDTHS, sheet_title=SHEET_TITLE)` — writes the header
     (bold, wrapped), the rows (wrapped, top-aligned), the column widths, and
-    freeze panes `A2`; a relative `output_name` resolves against `tools/`. The
+    freeze panes `A2`; a relative `output_name` resolves against `tools/exports/output/`. The
     defaults are the digraph table (`Файл`, `Артыкул`, `Загаловак`,
     `XML загалоўка`, `XML артыкула`); `export_see_hw.py` overrides all three.
   Header text in these exporters is Belarusian, so the console output stays
@@ -1022,7 +1046,7 @@ opened, and nothing is written except the workbook.
   main headword, not the first `<hw excl="true">`.
 - **Invocation:** each `export_*.py` takes an optional output name as `argv[1]`
   and otherwise writes its `DEFAULT_OUTPUT` (`hw_digraphs.xlsx`,
-  `hw_separated_digraphs.xlsx`, `see_hw_links.xlsx`) into `tools/`. Output is
+  `hw_separated_digraphs.xlsx`, `see_hw_links.xlsx`) into `tools/exports/output/`. Output is
   gitignored (§8.9); add `openpyxl` to the environment before use.
 - **Adding a new export:** put the row builder next to the existing ones (or a
   new `export_*.py` for a different corpus question), reuse `write_workbook`
@@ -1177,7 +1201,7 @@ headword(s) shown, and `write: <text>` replaces the whole candidate span
 (opening tag through trailing punctuation) with `<text>`. Any other input is
 ignored with a hint and the prompt is shown again, so a stray keypress is never
 written to the file. `forget` appends `[before, after, [headword…]]` to
-`tools/fix_tag_punctuation_forget.json`, which is kept across XML edits; the
+`tools/corpus/fix_tag_punctuation_forget.json`, which is kept across XML edits; the
 pair is hidden only where the candidate's headword set is exactly the same, so
 the same markup under another headword is still offered. A JSON entry with two
 fields (no headword list) hides the pair everywhere. `PROHIBITED_PAIRS` at the
@@ -1199,14 +1223,14 @@ source-list file `sources.xml`, which is skipped with a printed note because it
 has no `<entry>` markup to review. Examples:
 
 ```powershell
-py -3 tools/fix_tag_punctuation.py
-py -3 tools/fix_tag_punctuation.py --apply
-py -3 tools/fix_tag_punctuation.py dictionary_app/data/dictionary/dictionary_D.xml --apply
+py -3 tools/corpus/fix_tag_punctuation.py
+py -3 tools/corpus/fix_tag_punctuation.py --apply
+py -3 tools/corpus/fix_tag_punctuation.py dictionary_app/data/dictionary/dictionary_D.xml --apply
 ```
 
 ### 9.12 `search_xml.py` — search every XML file at once
 
-For non-developers, double-click `tools/search_xml_app.pyw`. A window opens
+For non-developers, double-click `tools/corpus/search_xml_app.pyw`. A window opens
 with a query field focused: type a query and press Enter (or click **Search**).
 Results appear in a table with **Headword**, **File**, **Line** and **Snippet**
 columns; **Regex** and **Ignore case** checkboxes are optional, and the status
@@ -1215,6 +1239,14 @@ trailing spaces are significant (a single space searches for spaces), so no
 whitespace is trimmed. The window calls the same functions as the CLI, so
 headword rules and snippets are identical. Double-clicking the `.pyw` uses
 `pythonw`, so no console window appears.
+
+The first result row is selected automatically. Selecting a result fills a
+read-only detail pane under the table with that line's full text; every match
+on the line is tinted the dictionary app's yellow (`COLOR_HIGHLIGHT_BG`,
+`#FFF9C4`) and the pane scrolls to the first one. An empty result set clears
+the pane. Ctrl+V pastes into the query field — the binding matches the key's
+keycode, because Tk's `<<Paste>>` mapping is keysym-based and does not fire
+under a Belarusian/Russian keyboard layout.
 
 The CLI is the scriptable form. Windows Explorer cannot search inside several
 files at once; this is the grep-like replacement for the marked-up corpus. It
@@ -1248,11 +1280,11 @@ match, `1` no match, `2` error.
 
 ```powershell
 $env:PYTHONUTF8="1"
-py -3 tools/search_xml.py "слова"
-py -3 tools/search_xml.py "<src>" --context 1
-py -3 tools/search_xml.py "\bча́паць\b" --regex --ignore-case
-py -3 tools/search_xml.py "грыжа" --count
-py -3 tools/search_xml.py "Ар." --glob "*.xml" --limit 0
+py -3 tools/corpus/search_xml.py "слова"
+py -3 tools/corpus/search_xml.py "<src>" --context 1
+py -3 tools/corpus/search_xml.py "\bча́паць\b" --regex --ignore-case
+py -3 tools/corpus/search_xml.py "грыжа" --count
+py -3 tools/corpus/search_xml.py "Ар." --glob "*.xml" --limit 0
 ```
 
 ### 9.13 `compare_raw_markup.py` — raw OCR vs marked-up XML
@@ -1284,9 +1316,9 @@ apostrophes.
 
 ```powershell
 $env:PYTHONUTF8="1"
-py -3 tools/compare_raw_markup.py --coverage
-py -3 tools/compare_raw_markup.py --coverage --letter Cz --limit 0
-py -3 tools/compare_raw_markup.py --conventions --letter Cz
+py -3 tools/corpus/compare_raw_markup.py --coverage
+py -3 tools/corpus/compare_raw_markup.py --coverage --letter Cz --limit 0
+py -3 tools/corpus/compare_raw_markup.py --conventions --letter Cz
 ```
 
 It is a locator, not a judge: a skipped block may be a deleted cross-reference
@@ -1375,8 +1407,8 @@ audited entries are recorded.
 
 ```powershell
 $env:PYTHONUTF8="1"
-py -3 tools/check_hallucinations.py --all --headword чыкаць --force --dry-run
-py -3 tools/check_hallucinations.py --changed --letter Cz --report tools/build/cz_hallucinations.xlsx
+py -3 tools/corpus/check_hallucinations.py --all --headword чыкаць --force --dry-run
+py -3 tools/corpus/check_hallucinations.py --changed --letter Cz --report tools/build/cz_hallucinations.xlsx
 ```
 
 It is a locator, not a judge: raw OCR is noisy, so review findings need human

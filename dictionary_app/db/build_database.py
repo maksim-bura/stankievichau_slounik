@@ -7,7 +7,9 @@ from dictionary_app.utils.sort_keys import (
     SORT_ORDER_DICTIONARY, SORT_ORDER_STANDARD, alphabet_sort_key, encode_order_key,
     entry_id_sort_key
 )
-from dictionary_app.utils.extract_content_text import content_text, index_text, hw_text_excluding_n
+from dictionary_app.utils.extract_content_text import (
+    canonical_text, content_text, index_text, hw_text_excluding_n
+)
 from dictionary_app.utils.constants import SEP_SORT_SENTINEL
 from dictionary_app.utils.xml_schema import ATTR_ID, ATTR_EXCL, ATTR_KEEP_ACC
 
@@ -15,15 +17,15 @@ from dictionary_app.utils.xml_schema import ATTR_ID, ATTR_EXCL, ATTR_KEEP_ACC
 _DICTIONARY_INSERT_SQL = (
     "INSERT INTO dictionary (id, headword, sort_headword, normalized_headword, "
     "normalized_plain_headword, collation_key, entry_link, hw_xml_id, source_file, keep_acc, "
-    "collation_key_dictionary) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "collation_key_dictionary, canonical_headword) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 _ENTRY_BODY_INSERT_SQL = "INSERT INTO entry_body (id, xml) VALUES (?, ?)"
 _SUB_HEADWORD_INSERT_SQL = (
     "INSERT INTO sub_headwords (headword, sort_headword, normalized_headword, "
     "normalized_plain_headword, collation_key, main_entry_id, link, hw_xml_id, keep_acc, "
-    "collation_key_dictionary) "
-    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+    "collation_key_dictionary, canonical_headword) "
+    "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
 )
 _CONTENT_INDEX_INSERT_SQL = (
     "INSERT INTO content_index (entry_id, tag_type, searchable_text) VALUES (?, ?, ?)"
@@ -35,7 +37,7 @@ _SQLITE_CACHE_SIZE_KIB = "PRAGMA cache_size = -20000"
 _SQLITE_CACHE_SIZE_VALUE = -20000
 
 _SCHEMA_VERSION_KEY = 'schema_version'
-_SCHEMA_VERSION = 7
+_SCHEMA_VERSION = 9
 
 _SOURCES_XML = 'sources.xml'
 
@@ -128,10 +130,12 @@ def _schema_is_current(cursor):
     if not {'dictionary', 'sub_headwords', 'entry_body', 'schema_meta'}.issubset(tables):
         return False
     columns = {row[1] for row in cursor.execute("PRAGMA table_info(sub_headwords)")}
-    if not {'link', 'hw_xml_id', 'keep_acc', 'collation_key', 'collation_key_dictionary'}.issubset(columns):
+    if not {'link', 'hw_xml_id', 'keep_acc', 'collation_key', 'collation_key_dictionary',
+            'canonical_headword'}.issubset(columns):
         return False
     dict_columns = {row[1] for row in cursor.execute("PRAGMA table_info(dictionary)")}
-    if not {'hw_xml_id', 'keep_acc', 'collation_key', 'collation_key_dictionary'}.issubset(dict_columns):
+    if not {'hw_xml_id', 'keep_acc', 'collation_key', 'collation_key_dictionary',
+            'canonical_headword'}.issubset(dict_columns):
         return False
     row = cursor.execute("SELECT value FROM schema_meta WHERE key = ?", (_SCHEMA_VERSION_KEY,)).fetchone()
     return bool(row) and row[0] == str(_SCHEMA_VERSION)
@@ -230,7 +234,8 @@ def build_database(file_names=None):
                 hw_xml_id TEXT,
                 source_file TEXT,
                 keep_acc INTEGER,
-                collation_key_dictionary BLOB
+                collation_key_dictionary BLOB,
+                canonical_headword TEXT
             )
         """)
 
@@ -253,7 +258,8 @@ def build_database(file_names=None):
                 link TEXT,
                 hw_xml_id TEXT,
                 keep_acc INTEGER,
-                collation_key_dictionary BLOB
+                collation_key_dictionary BLOB,
+                canonical_headword TEXT
             )
         """)
 
@@ -419,7 +425,8 @@ def insert_entry(entry, source_file, main_entry_id):
     if not headword:
         return None
 
-    sort_headword = hw_text_excluding_n(headword_element, SEP_SORT_SENTINEL).strip() or headword
+    canonical_headword = canonical_text(headword_element).strip() or headword
+    sort_headword = hw_text_excluding_n(headword_element, SEP_SORT_SENTINEL).strip() or canonical_headword
     normalized_headword = _normalized_headword(sort_headword)
     entry_string = ElementTree.tostring(entry, encoding="unicode")
     entry_xml_id = entry.get(ATTR_ID)
@@ -428,10 +435,11 @@ def insert_entry(entry, source_file, main_entry_id):
     main_hw_keep_acc = 1 if headword_element.get(ATTR_KEEP_ACC) is not None else 0
     dict_row = (
         main_entry_id, headword, sort_headword, normalized_headword,
-        remove_accents(headword).lower(),
+        _normalized_headword(canonical_headword),
         _collation_key(sort_headword, SORT_ORDER_STANDARD, entry_xml_id, main_hw_xml_id),
         entry_xml_id, main_hw_xml_id, source_file, main_hw_keep_acc,
-        _collation_key(sort_headword, SORT_ORDER_DICTIONARY, entry_xml_id, main_hw_xml_id)
+        _collation_key(sort_headword, SORT_ORDER_DICTIONARY, entry_xml_id, main_hw_xml_id),
+        canonical_headword
     )
     body_row = (main_entry_id, entry_string)
 
@@ -446,7 +454,9 @@ def insert_entry(entry, source_file, main_entry_id):
         if sub_text:
             descriptor = sub_headword_element.get(ATTR_ID)
             sub_link = entry.get(ATTR_ID)
-            sub_sort = hw_text_excluding_n(sub_headword_element, SEP_SORT_SENTINEL).strip() or sub_text
+            sub_canonical = canonical_text(sub_headword_element).strip() or sub_text
+            sub_sort = hw_text_excluding_n(
+                sub_headword_element, SEP_SORT_SENTINEL).strip() or sub_canonical
             sub_normalized = _normalized_headword(sub_sort)
             if descriptor is not None:
                 dedup_key = (sub_normalized, descriptor)
@@ -455,10 +465,12 @@ def insert_entry(entry, source_file, main_entry_id):
                 seen_sub_headwords.add(dedup_key)
             sub_keep_acc = 1 if sub_headword_element.get(ATTR_KEEP_ACC) is not None else 0
             sub_rows.append(
-                (sub_text, sub_sort, sub_normalized, remove_accents(sub_text).lower(),
+                (sub_text, sub_sort, sub_normalized,
+                 _normalized_headword(sub_canonical),
                  _collation_key(sub_sort, SORT_ORDER_STANDARD, sub_link, descriptor),
                  main_entry_id, sub_link, descriptor, sub_keep_acc,
-                 _collation_key(sub_sort, SORT_ORDER_DICTIONARY, sub_link, descriptor))
+                 _collation_key(sub_sort, SORT_ORDER_DICTIONARY, sub_link, descriptor),
+                 sub_canonical)
             )
 
     content_rows = []

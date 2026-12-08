@@ -67,7 +67,8 @@ never the whole file at once.
 
 | tag | role | notes |
 |---|---|---|
-| `<hw>` | headword (bold, clickable anchor) | one per spelling variant; multi-word headwords like `ґазавая ґрана́та`; homonym numerals nested: `<hw>гале́ра <n>ІІ</n></hw>`; disambiguation links see §8; `excl="true"` marks a display-only variant that is kept out of the entry list and all logic except display + the pointing-finger (`👉`), e.g. `•<hw excl="true">ёсьць</hw>, <hw>ёсьцяка</hw>` (see `dictionary_app/AGENTS.md` → `<hw excl="true">`); an inflected/cognate variant shown alongside the main form may be italicized INSIDE `<hw>`: `<hw>Юр'е</hw>, <hw><i>Юр'я</i></hw>` (Ju); `keep-acc="true"` marks a headword whose combining accents are load-bearing and must be PRESERVED (never stripped) for display, list identity, search, and `<see>` resolution — used on the Cz `ча́паць`/`чапа́ць` family |
+| `<hw>` | headword (bold, clickable anchor) | one per spelling variant; multi-word headwords like `ґазавая ґрана́та`; homonym numerals nested: `<hw>гале́ра <n>ІІ</n></hw>`; disambiguation links see §8; `excl="true"` marks a display-only variant that is kept out of the entry list and all logic except display + the pointing-finger (`👉`), e.g. `•<hw excl="true">ёсьць</hw>, <hw>ёсьцяка</hw>` (see `dictionary_app/AGENTS.md` → `<hw excl="true">`); an inflected/cognate variant shown alongside the main form may be italicized INSIDE `<hw>`: `<hw>Юр'е</hw>, <hw><i>Юр'я</i></hw>` (Ju); `keep-acc="true"` marks a headword whose combining accents are load-bearing and must be PRESERVED (never stripped) for display, list identity, search, and `<see>` resolution — used on the Cz `ча́паць`/`чапа́ць` and Ts `ця́мкі`/`цямкі́`, `цы́ган`/`цыга́н` families |
+| `<omit>` | display-only fragment inside `<hw>` | inline, ONLY inside `<hw>` (may nest, e.g. `<hw>заця́м<i><omit>-</omit>іць</i></hw>`); content is DISPLAYED verbatim in the editor and entry pane (the results list and previews show the canonical form), but OMITTED from the canonical headword used by search, `<see>` resolution, collation, list/nav identities and markup link analysis (see `dictionary_app/AGENTS.md` → `<omit>`). Example `<hw>заця́м<omit>-</omit>іць</hw>` displays `заця́м-іць`, canonical `зацяміць`; `зацям-` matches nothing, `зацямі` matches, `<see>зацяміць</see>` resolves. It may also wrap a register `<st>` and its trailing space so that marker stays out of the canonical headword: `<hw>ці, <omit><st>област.</st> </omit>чы</hw>` (Ts). Write `<see>` text and `entry=`/`hw=`/`g hw=` values canonically (never with `<omit>`). Renders transparently (no wrapper class) |
 | `<g>` | grammar/declension, italic | declension starts with `-`: `-са, м.`; standalone markers: `нареч.`, `местоим.`, `союз`, `соверш.`, `несоверш.`, `безлич.`, `однкр.`, `средн.`, `прич.`, `отгл. имя сущ.`; may embed `<st>`, `<see>`, `<p>`, `<src>`, even `<hw>` (`один <hw>ґалёш</hw>`) |
 | `<t>` | Russian translation; also appears nested INSIDE an `<ex>` as a Russian gloss of a proverb/idiom | transcription, multiple `<t>` per sense allowed; sources and `—` separators inside (H `гарох`: `<ex>Хадзі̀ма ў гарох <t>(знач. щипать горох)</t>. <src>Ст.</src></ex>`); a parenthetical Russian note inside a Belarusian `<ex>` is its own `<t>` (`надзявай<t>( зн. узкие)</t>` — Cz); an unreadable gloss stays a dot run `<t>.....</t>`, never empty |
 | `<ex>` | Belarusian example, italic, srcless or `<src>`-tagged | may embed a Russian `<t>` gloss and/or `<st>Послов.</st>` (H `гарох`: `Ідзе гарох, там сем дарог. <st>Послов.</st>, <t>о частом щипании гороха</t>. <src>Дсл.</src>`); `lang="orv"` marks an Old Russian / Old Belarusian quoted passage (Cz `ча́ра`) |
@@ -75,12 +76,12 @@ never the whole file at once.
 | `<st>` | register/style marker, italic, linkable | `хим.`, `биол.`, `рел.`, `муз.`, `ист. мор.`, `област.`, `перен.`, `Послов.`; may attach case (`послов.`). Before a sense dash: `<n>1.</n> <st>презр.</st>—<t>кровь. …` (Ju юшка 1); at an `<ex>` tail, with a trailing comma when followed by a source: `<ex>Які добры пан! … <st>Насм. пословица,</st> <src>Нсл.</src></ex>` (Ju юшка 2), also `<st>Поговор.</st>`; a parenthetical usage note inside `<g>` may also be a `<st>` (see §6). An embedded `<p>` inside `<st>` stays plain (non-italic): `<st><p>презр.</p></st>` renders `<span class="st"><span class="p">презр.</span></span>` (Ju `юха́`) |
 | `<i>` | italic gloss container | `См. …`/`Ср. …` cross-reference tails, other gloss notes; `lang="vl"` marks a Belarusian-language quoted word/fragment inside a Russian `<t>` gloss (`<i lang="vl">"не"</i>` — N, Jo), `excl="true"` keeps a quoted fragment out of the translation/content index (`<i excl="true">"а (я)"</i>` — N); both render italic |
 | `<lang code="…">` | quoted-language fragment, style-inheriting | same as `<i lang="…">` but without forcing italic: formatting (bold/italic/plain) inherits from the surrounding tag; exclusion rules identical to the `lang` attribute — `code="vl"` keeps a Belarusian fragment out of the `<t>` content index/highlight, `code="la"` keeps a Latin fragment out of the same, `code="ru"` out of the `<ex>` index/highlight, `excl="true"` (any value) out of the translation index (Ju `юха́`: `<t><i excl="true">ударение на <lang code="vl">ю</lang></i>—молодец. <src>Нсл. 725.</src></t>`); Latin taxonomic names use `code="la"` (`<lang code="la">Stellaria graminea L©</lang>` — Cz `чапняк`), not `<i>` |
-| `<see>` | cross-reference, italic | inside `<i>`, `<g>`, or `<t>` glosses; `syn="true"` marks a synonym pointer, which is NOT a translation and is never wrapped in `<t>`: `—<see syn="true">чалесьнік</see>. <src>Растсл.</src>` (see §7) |
+| `<see>` | cross-reference, italic | inside `<i>`, `<g>`, or `<t>` glosses; `syn="true"` marks a synonym pointer, which is NOT a translation and is never wrapped in `<t>`; its dash is spaced: `— <see syn="true">чалесьнік</see>. <src>Растсл.</src>` (see §5, §7) |
 | `<sense n="…">` | numbered/lettered sense block | `<n>1.</n>` numeric or `<n>а)</n>` lettered; `<br />` between senses |
 | `<n>` | sense number AND homonym numeral | `<n>1.</n>`, `<n>2.</n>`, `<n>а)</n>`, homonym `<hw>… <n>ІІ</n></hw>` |
 | `<d>` | sub-dictionary block with own `<hw>` | phrasal sub-headwords and morphological family blocks; separated by `<br />`; may nest inside a `<sense>` OR contain its own lettered/numbered `<sense>` blocks (see §4, S `вы́смаргнуць`/`абсморганы`) |
-| `<p>` | literal parens inside declension/headword strings, or a plain-text child inside `<st>`/`<src>` | keeps `(`/`)` out of italic side effects: `<g>-чу<p>(</p>чаю<p>)</p>…` — **optional/redundant**: the renderer auto-keeps parens non-italic inside `<g>`/`<i>`/`<ex>`/`<st>`/`<see>` even without `<p>` (see `dictionary_app/AGENTS.md` → Entry Formatting: Paren rule). Take-over from raw print stays verbatim: bare parens in italic tags render plain automatically. Also used to mark a variant spelling's `г` as plain inside a bold `<hw>` (`<hw><p>гірса</p></hw>` — G `ґірса`, where `гирса` is the г-spelled variant; treats the letter as non-bold like parens). Inside `<st>`/`<src>`/`<see>`, an embedded `<p>` child stays plain; a non-paren `<p>` pair keeps whatever it wraps non-italic too — a whole marker word inside `<i>` (`<i><p>Гл.</p> <see>зашчапіць</see>.</i>` — Cz) and a bold declension cluster inside `<g>` (`<g><p><b>-поў-пом,</b></p></g>` — Cz `чапы́`) |
-| `<b>` | bold text | `<b>С.</b>` inside `<src>`; headword-zone separators like `<hw>акалотам</hw><b>:</b>`; punctuation separators between variant `<hw>`s with their sources: `(<src>Нсл.</src>; <src>Ар.</src>)<b>,</b> <hw>смарга́ць</hw>`, `<hw>ёмшы</hw> <b>?</b>`, `<b>?,</b>` (Jo/S) |
+| `<p>` | literal parens inside declension/headword strings, or a plain-text child inside `<st>`/`<src>` | keeps `(`/`)` out of italic side effects: `<g>-чу<p>(</p>чаю<p>)</p>…` — **optional/redundant**: the renderer auto-keeps parens non-italic inside `<g>`/`<i>`/`<ex>`/`<st>`/`<see>` even without `<p>` (see `dictionary_app/AGENTS.md` → Entry Formatting: Paren rule). Take-over from raw print stays verbatim: bare parens in italic tags render plain automatically. Also used to mark a variant spelling's `г` as plain inside a bold `<hw>` (`<hw><p>гірса</p></hw>` — G `ґірса`, where `гирса` is the г-spelled variant; treats the letter as non-bold like parens). Inside `<st>`/`<src>`/`<see>`, an embedded `<p>` child stays plain; a non-paren `<p>` pair keeps whatever it wraps non-italic too — a whole marker word inside `<i>` (`<i><p>Гл.</p> <see>зашчапіць</see>.</i>` — Cz) and a bold declension cluster inside `<g>` (`<g><p><b>-поў-пом,</b></p></g>` — Cz `чапы́`), and a plain declension run (`<g><p>-ры,</p> м.</g>` — Ts `цылі́ндра`, `<g><p>-вая-вае</p></g>` — Ts `цыка́вы`) |
+| `<b>` | bold text | `<b>С.</b>` inside `<src>`; headword-zone separators like `<hw>акалотам</hw><b>:</b>`; punctuation separators between variant `<hw>`s with their sources: `(<src>Нсл.</src>; <src>Ар.</src>)<b>,</b> <hw>смарга́ць</hw>`, `<hw>ёмшы</hw> <b>?</b>`, `<b>?,</b>` (Jo/S); `lang="vl"` marks a Belarusian fragment inside a Russian `<t>` gloss — rendered bold, but excluded from the translation index/highlight like `<i lang="vl">` |
 | `<br />` | block separator inside an entry | between senses, between `<d>` blocks |
 
 `<tp>` and `lvl` attributes must NOT be added (the data is stripped of them —
@@ -90,7 +91,7 @@ see `dictionary_app/AGENTS.md` → Source Data State).
 accents (U+0300/U+0301) are semantically load-bearing: the accents are KEPT —
 never `remove_accents`-stripped — for display, result-list identity, search
 matching, and `<see>` target resolution. Use it when two spellings differ only by
-accent (Cz `ча́паць` vs `чапа́ць`). It is a BOOL attribute of `<hw>` only (not
+accent (Cz `ча́паць` vs `чапа́ць`; Ts `ця́мкі` vs `цямкі́`, `цы́ган` vs `цыга́н`). It is a BOOL attribute of `<hw>` only (not
 `<entry>`); see `dictionary_app/AGENTS.md` → Accent-Handling Chain.
 
 **Accent-sensitive `<see>` resolution.** A `<see>` carrying `entry=`/`hw=` is
@@ -151,6 +152,10 @@ stays displayed and finger-pointable but never lists as its own row):
 •<hw excl="true">ёсьць</hw>, <hw>ёсьцяка</hw>,—<i>см. под <see>ё</see>.</i>
 ```
 
+An `excl` variant printed parenthetically after the main form keeps the parens and its
+own `<g>`/source: `(<hw excl="true">цага́н</hw><g>-на,</g> <src>Марцінкава Куз., Ксл.</src>)`
+(Ts `цага́н`).
+
 Variant headword plus its own `<g>` and sources, followed by the shared `<g>`
 (S `сморгаць`):
 ```xml
@@ -158,23 +163,30 @@ Variant headword plus its own `<g>` and sources, followed by the shared `<g>`
 ```
 
 Family/derived-form blocks: a `<d>` whose first word is a marker label
-(`Уменьш.`, `Соверш.`, `Однкр.`, `Прич.`, `Собир.`, `Отгл. имя сущ.`) placed as
+(`Уменьш.`, `Соверш.`, `Однкр.`, `Прич.`, `Собир.`, `Отгл. имя сущ.`, `Увелич.`, `Единств. ч.`, `Нареч.`) placed as
 `<g>`, followed by a derived `<hw>` — may sit inside a `<sense>` or at entry level
 (A `абагульня́ць`, S `абсморганы`):
 ```xml
 •<hw>абагульня́ць</hw><g>-я̀ю-я̀еш-я̀е, несоверш., перех.</g>—<t>обобщать</t>. <d><g>Соверш.</g> <hw>абагу́льніць</hw><g>-ню-ніш-не</g>—<t>обобщить. <src>МГсл.</src></t></d> <d><g>Прич.</g> <hw>абагу́льнены</hw>.</d> <d><g>Отгл. имя сущ.</g> <hw>абагу́льненьне</hw>.</d>
 ```
 
+A `<d>` that owns senses keeps `</d>` AFTER its last sense; a `</d>` placed
+before those senses is a nesting defect, not a separate block. A sub-entry or
+phrase printed inside `<t>`/`<ex>` belongs in its own `<d>` block, never left
+embedded in the translation or example.
+
 Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t>`:
 ```xml
-•<hw>чале́шык</hw><g>-ка, м.</g>—<see syn="true">чалесьнік</see>. <src>Растсл.</src>
+•<hw>чале́шык</hw><g>-ка, м.</g> — <see syn="true">чалесьнік</see>. <src>Растсл.</src>
 ```
 
 ## 5. Spacing and punctuation
 
 - `•` no space before `<hw>` (or `•<d><hw>`).
-- `—` em-dash abuts the preceding tag: `</g>—<t>…</t>`, `</ex>—<t>…</t>` (no
-  space before `—`). A translation may use `—` as an internal separator:
+- `—` em-dash normally abuts the tag before a `<t>`: `</g>—<t>…</t>`,
+  `</ex>—<t>…</t>` (no space before `—`); a synonym pointer is the exception and
+  takes a space before the dash: `</g> — <see syn="true">…</see>` (§7). A
+  translation may use `—` as an internal separator:
   `<t>…</t>—<t>…</t>`, `<ex>…</ex>—<t>…</t>`. A crowded proverb whose Russian
   gloss gets its own citation renders with the gloss OUTSIDE the `<ex>`, joined
   by `—` (user-checked Cz `чорт`): `<ex>Чорт на паганага папаў, <st>послов.</st></ex>—<t>нашла коса на камень. <src>Ар.</src>; <src>Іг.</src></t>`.
@@ -195,6 +207,10 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   `dictionary_app/AGENTS.md` → Entry Formatting: Square-bracket bold rule) — e.g.
   `</hw>[<hw>ёлупень</hw>, <src>Варсл.</src>; <src>Бяльсл.</src>]`. Bracket pairs
   around other content render literally.
+- Etymology-style bracket after the headword: keep the bracket, put the label in
+  `<st>` and the quoted source word in `<lang code="…">`, and let the dash abut
+  the closing bracket:
+  `<hw>цвол</hw>[ <st>из русск.</st> <lang code="ru">ствол</lang>]—<t>ствол (ружья). …</t>` (Ts).
 - Parens directly abut content: `(<hw>галя́с</hw>)` no inner space; a raw `( `
   keeps its space (` ( <hw>гвазьдзікі́</hw>, <src>Нсл.</src>)`).
 - Literal `См.`, `Ср.` glosses inside `<i>`; the OCR forms `ем.`, `ер.`, `емь`,
@@ -251,14 +267,15 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   (`<g>м., <st>област.</st></g>` — Cz `чобат`). Sense-dash and `<ex>`-tail
   placement are in §3 (`<st>` row).
 - **The two combining accents are not interchangeable:** `<hw>` takes the acute
-  U+0301, `<g>` (and its declension tails) takes the grave U+0300. One corpus
-  exception exists: an italicized derived variant inside `<hw>` keeps the raw's
-  grave (`<hw><i>ачулѐць</i></hw>` — Cz). Mixing both marks inside one tag is an
-  error even when they render alike.
+  U+0301; `<g>` (and its declension tails) takes the grave U+0300; accents inside
+  `<see>` text are always grave U+0300. One corpus exception exists: an
+  italicized derived variant inside `<hw>` keeps the raw's grave
+  (`<hw><i>ачулѐць</i></hw>` — Cz). Mixing both marks inside one tag is an error
+  even when they render alike.
 - **Parenthetical usage note with an embedded proverb** (Ju `юры́ць`): the
   declension's `<g>` may carry a long parenthetical wrapped in `<st>`, and a
   proverb quoted inside is tagged `<ex>` even nested in the `<g>`/`<st>`:
-  `<g>юру̀, юры̀ш<st>(ад Юр’я, што бывае 23-га красавіка, калі, з настаньням вясны, статак пачынае чуць сілу, бушаваць подле прыказкі: <ex>Бычкі бушуюць, вясну чуюць.</ex>)</st></g>`.
+  `<g>юру̀, юры̀ш<st>(ад Юр'я, што бывае 23-га красавіка, калі, з настаньням вясны, статак пачынае чуць сілу, бушаваць подле прыказкі: <ex>Бычкі бушуюць, вясну чуюць.</ex>)</st></g>`.
 
 ## 7. Cross-references (`<see>`)
 
@@ -270,9 +287,12 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   `зашчапіць`); unlike `См.` it is not italicized in the checked data.
 - **Synonym pointer — `syn="true"`:** a `<see syn="true">` standing in the
   translation slot is a synonym, not a translation, so it is NEVER wrapped in
-  `<t>`: `—<see syn="true">чалесьнік</see>. <src>Растсл.</src>` (Cz `чале́шык`).
+  `<t>`, and its dash is SPACED (` — `), unlike the tight translation dash (§5):
+  `— <see syn="true">чалесьнік</see>. <src>Растсл.</src>` (Cz `чале́шык`).
   It may follow a real `<t>` gloss after the dash (Cz `чарэн`:
-  `…</t> — <see syn="true">чарэнь</see>.`). When the target must stay
+  `…</t> — <see syn="true">чарэнь</see>.`). A sense qualifier stays in the same
+  `<i>` as the pointer: `— <i><see syn="true">селяпаць</see> в 1 зн.</i>` (Ts
+  `целяпа́ць ІІ`). When the target must stay
   accent-distinct, pin it with `hw=`: `<see hw="часіна́" syn="true">часіна̀</see>`
   (Cz `часіна`).
 - **`см. под` (preserve):** when the raw entry reads `см. под X`, KEEP the phrase
@@ -295,6 +315,9 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
 - Homonym cross-refs carry the numeral inside `<see>`:
   `<i>См. <see>грыжа <n>ІІ</n>, 1, 2</see>.</i>` (H),
   `собир. к <see>брус 1, 2, 3, 4</see>` (B).
+- `<b>` may wrap the cross-ref word (`<see><b>ацярушы̀ць</b></see>`): it renders
+  bold and pins an accent-exact `wordattr:` target, so it resolves to that exact
+  `<hw>` (see `dictionary_app/AGENTS.md` → Link Routing).
 - `<see>` headword spelling must match the linked entry's headword (accents
   allowed; normalization is accent-stripped). When the raw's cross-ref is
   OCR-mangled, normalize it back to the dictionary's headword spelling
@@ -311,8 +334,10 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
 - **Distinct lexemes that share the same plain headword** (homographs) get a
   unique `id` on the `<entry>`, named after the printed page and the element's
   order on it: `<entry id="абора_p5_1">`, `<entry id="абора_p5_2">` (page 5,
-  first and second colliding entry; see `dictionary_A.xml`). Sub-headword
-  anchors carry `<hw id="…">`; cross-references use
+  first and second colliding entry; see `dictionary_A.xml`). Colliding headword
+  anchors (main or sub-headword) carry `<hw id="…">`, named
+  `<main-headword>_p<page>_<order>`: Ts `нацягаць_p1261_1`/`нацягаць_p1261_2`,
+  `цяміць_p1264_1`/`цяміць_p1264_2`. Cross-references use
   `<see entry="ID">TEXT</see>` or, to pin a sub-headword,
   `<see entry="ID" hw="H">TEXT</see>`. There is NO `link` attribute and NO
   `#`-fragment scheme — both are removed; do not reintroduce them (see
@@ -343,6 +368,13 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   (the letter `б` standing for the digit `6` in issue refs — Cz `чарцю́га`
   example). Do NOT "fix" words that could be deliberate
   (e.g. `Ґімназы̀сцкая хорма.` keeps `хорма`).
+- **Quote normalization**: replace every `’` (U+2019) with `'` (U+0027) and every `”` (U+201D) with `"` (U+0022) in the raw, in any text or attribute value; never carry the typographic forms into the output.
+- **Line-break hyphenation (Ts):** join halves only when the hyphen is a printed
+  line-break artifact (`цям-нюсенЬКа`→`цямнюсенька`); keep lexical hyphens in
+  compounds and abbreviations — `что-л.`, `каго-н.`, `калі-ні-калі`,
+  `ледзь-ледзь`, `Сякі-такі`, `Цоб-цябе`, `мак-самосейка`,
+  `Пахмурніца-цёмна`. Random capitals in a joined word follow the case rule
+  above (`ноЧКа`→`ночка`); never join a real compound or split a printed word.
 - **Declension tail OCR fixes** (raw base+suffix tails mangled):
   `«-ншы-нце»`→`-нты-нце`, `ґазаме́р-ера`→`-ѐра, предл.-ѐру`,
   `ґенара́ліха-іхі-ісв`→`-іхі-ісе`, `ґраната-алны-ацв`→`-ты-це`,
@@ -382,29 +414,33 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   (Y `ы́хаць`/`ыт` — see §9).
 - **Keep the printed punctuation before an embedded `<src>`.** A `.` in
   `<t>черноглазый. <src>ЗСД 213</src></t>` stays a period — never rewrite it as
-  a `,` and never move it into/out of the source. `tools/fix_tag_punctuation.py`
+  a `,` and never move it into/out of the source. `tools/corpus/fix_tag_punctuation.py`
   lists every tag pair whose closing tag is immediately followed by punctuation,
   shows the pair before and after moving that punctuation inside the closing tag,
   and lets you skip, accept, or type a replacement. The list is exhaustive, so
   skip an `<hw>`/`<see>` candidate whose punctuation must stay outside the
-  headword or link target. `tools/search_xml.py` searches every dictionary `*.xml`
+  headword or link target. `tools/corpus/search_xml.py` searches every dictionary `*.xml`
   recursively, since Explorer cannot search several files at once.
 - **Source abbreviations**: never "correct" `Гсл.`, `Ксл.` etc. into `Гел.`,
   `Кел.` etc.; the reverse normalization IS expected instead (`Гел.` → `Гсл.`,
   `Кел.` → `Ксл.`). Same for `Шел.`→`Шсл.` (Y `ых`) and `Бясл.`→`Бяльсл.`.
-- **`С.` as a source**: in most cases `С.` is NOT marked `<src>С.</src>` but
+- **`С.` as a source**: normally `С.` is NOT marked `<src>С.</src>` but
   `<src><b>С.</b></src>` (the single-letter source is bolded, as in the `<src>`
-  row of §3).
+  row of §3). Any exception is left to the human proofreader.
 - **Reference markers `ем.`/`ер.` → `См.`/`Ср.`** and drop the raw's mangled
   cross-ref casing.
 - **Accent marks**: combining accents U+0300 (grave) / U+0301 (acute) are
-  preserved as in the raw (`ґа́ґаць`, `да̀ўна`, `ґе́мза`, `ґіля̀`); which tag takes
-  which mark is fixed in §6 (`<hw>` acute, `<g>` grave). Restore the
-  word's known-stress accent on a headword or split declension base even when the
-  raw collation print omitted it (Ju `ю́хта`, `ю́шка <n>ІІ</n>`, `ю́шна`,
-  `ю́трань`, `ю́траня`; `ґазаме́р-ера`→`-ѐра`; Cz `чарцю́га`). Do not guess accents
-  the raw gives no evidence for — in Cz example text a stray grave was dropped
-  (`дзя̀ўчына`→`дзяўчына`).
+  preserved as in the raw (`ґа́ґаць`, `да̀ўна`, `ґе́мза`, `ґіля̀`); do not add an
+  accent to a vowel when the raw has no accent there. Which tag takes which mark
+  is fixed in §6. A stray raw accent is dropped only when clearly an OCR artifact
+  — in Cz example text a stray grave was dropped (`дзя̀ўчына`→`дзяўчына`).
+- **Known missing raw fragment (Ts, do not hallucinate):** the text between
+  `стара-` (end of block 237 / `цікаваць` context in `dictionary_Ts_raw.txt`)
+  and `у-нѐш-нѐць-` / `2. сжать.` (the following `ціскаць`/`ціснуць` family,
+  raw lines ~1043 onward) was skipped in the OCR'd raw files. It was marked up
+  and added manually to the checked XMLs, but it is still absent from the raw and
+  machine-processed files. When processing this area, preserve the gap as-is; do
+  not invent or “restore” the missing bridge text.
 
 ## 10. Practices that speed markup up
 
@@ -415,7 +451,7 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   A block missed earlier is only recoverable by appending it at the END, never
   by inserting it where it seems to belong.
 - **Locate with the comparison tool, read only what it flags.**
-  `py -3 tools/compare_raw_markup.py --coverage` gives the untranscribed raw
+  `py -3 tools/corpus/compare_raw_markup.py --coverage` gives the untranscribed raw
   blocks, the blocks skipped inside the covered range, and any entry that broke
   print order; `--conventions` gives the per-file tag/accent/attribute census.
   Read the flagged entries, not the whole letter. Coverage aligns `•`-led blocks
@@ -423,6 +459,11 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
   a user-deleted `см. под` stub surfaces as `skipped raw` (§1, §7). A positive
   `remaining` count is a missing entry (Z `зырчэць`), not a formatting quirk.
   Treat all three as findings to read.
+- **Check a convention against the whole corpus, not one letter.**
+  `py -3 tools/corpus/scan_markup_patterns.py --preset all --examples 2` counts
+  the documented patterns across every checked XML and prints matching lines
+  (add `--raw` for the raw files; `--pattern name=REGEX` for an ad-hoc count).
+  Use it before asserting that a shape is corpus-wide; drafts are never scanned.
 - **Reuse the shapes.** Most entries are one of the §4 shapes; copy the closest
   shape and substitute the text instead of composing tags from scratch.
 - **Use the existing entries as the template library.** When a construction is
@@ -451,7 +492,7 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
 3. **Print order preserved.** Existing `<entry>` blocks are untouched — never
    moved, re-sorted, or re-inserted; new entries are appended at the end in raw
    order; no alphabetical sorting, including within one merged raw line (§1).
-   `py -3 tools/compare_raw_markup.py --coverage` flags a re-ordered pair as one
+   `py -3 tools/corpus/compare_raw_markup.py --coverage` flags a re-ordered pair as one
    unmatched XML entry (with an `order-hint`) plus the skipped raw block.
 4. **No content dropped.** Every raw sentence appears somewhere in the entry —
    including `см. под` entries, unreadable dot runs, and uncertain fragments.
@@ -459,22 +500,25 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
    really nests it; no crossed pairs; `<br />` self-closed.
 6. **Structural separators.** `<sense>`/`<d>` blocks separated by `<br />` (the
    separator precedes each block, none trails the last one, no block packed onto
-   one line); `<sense>` appears only where the raw prints its numeral (§4); every
+   one line, and never inside `<src>`/`<t>`/`<ex>`/`<hw>` or other inline tags);
+   `<sense>` appears only where the raw prints its numeral (§4); every
    headword is one `<entry>`…`</entry>` block; entry blocks separated by a blank
    line.
 7. **Identity.** Homonym numerals inside `<hw>`; every colliding plain headword
    has a unique `<entry id>`; `<see>` targets spell the real headword.
-8. **Spacing.** `•` abuts `<hw>`; `—` abuts the preceding tag; `,`/`:`/`;`/`.`
+8. **Spacing.** `•` abuts `<hw>`; `—` abuts the preceding tag before a `<t>` (a
+   synonym pointer's dash is spaced, §5); `,`/`:`/`;`/`.`
    follow `</hw>` directly; no stray space inside tags.
 9. **Attributes.** Only schema attributes (`entry:id`, `hw:id,excl,keep-acc`,
    `g:hw`, `see:entry,hw,syn`, `sense:n`, `ex:lang`, `i:lang,excl`, `p:lang`,
-   `lang:code`) — no `tp`, no `lvl`, no `link`, no `#` fragments.
+   `b:lang`, `lang:code`) — no `tp`, no `lvl`, no `link`, no `#` fragments.
 10. **Source runs merged.** A run printed together is ONE `<src>`
     (`<src>Ар.; Ксл.; Шсл.</src>`), never one tag per abbreviation; a
     parenthesized run keeps its parens inside the tag.
-11. **Accent mark matches the tag.** `<hw>` carries U+0301, `<g>` carries U+0300
-    (§6); an italicized derived `<hw>` may keep the raw grave (§6); no tag mixes
-    both, no accent was silently dropped.
+11. **Accent mark matches the tag.** `<hw>` carries U+0301, `<g>` and `<see>`
+    carry U+0300 (§6); an italicized derived `<hw>` may keep the raw grave (§6);
+    no tag mixes both, no accent added where the raw has none, and raw accents
+    are kept unless §9's stray-accent fix applies.
 12. **Encoding.** UTF-8, Cyrillic intact, combining accents preserved.
 13. **Printed `<hw>`/`<g>` order.** When `<hw>` and `<g>` are adjacent, keep
     the raw order — normally `<hw>word</hw><g>morphology</g>`; a grammar label
@@ -484,6 +528,11 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
     the raw does not contain; a source belongs only to the example it follows,
     never copied from the previous one. When unsure, transcribe only what is
     printed.
+15. **Batch repairs are targeted and provable.** Apply each change with an exact
+    match that asserts the expected occurrence count before writing; stop if the
+    count differs. After the pass, verify entry count, XML parsing, and raw/XML
+    coverage (§11, item 3). Never reorder, move, or delete entries to "tidy" a
+    repair.
 
 ## 12. Failure modes (what goes wrong and how to avoid it)
 
@@ -506,9 +555,12 @@ Synonym pointer — the translation slot holds a `<see syn="true">`, never a `<t
 | A tag is invented or its order flipped | the source/label was inferred from a neighbour instead of read from the raw | keep the printed order; add no `<src>`/`<g>`/`<t>`/`<ex>`/`<hw>` the raw lacks (§11, items 13–14) |
 | A caret-led headword is skipped | only `•` was counted as a bullet | treat leading `^` as a bullet; coverage reports its XML entry as unmatched with `best 0.00` (§1, §10) |
 | A bullet after a continuation sense is absorbed | the block was read as one sense | split at every `•` even after `2. …`; coverage `remaining` flags the missing entry (§1, §10) |
-| A redundant `см. под` stub is mishandled | the draft re-created it as its own `<entry>` or dropped it | transcribe it verbatim as its own entry; let the user delete it (§7) |
+| A redundant `см. под` stub is mishandled | the draft dropped it, merged it into the target, or rewrote its text | transcribe it verbatim as its own entry; let the user delete it (§7) |
 | An unsensed entry gets `<sense n="1">` | the draft regularized the structure | add `<sense>` only where the raw prints the numeral (§4, §11, item 6) |
 | A cross-ref label is rewritten or left unpinned | the draft copied the raw spelling into `<see>` without `hw=` | keep the printed label and pin the real headword with `hw=` (§7) |
+| A `<br />` lands inside an inline tag | a stray raw line/source break was pasted into `<src>`/`<t>`/`<ex>` or similar content | keep `<br />` only as a block separator between `<sense>`/`<d>` blocks; never inside inline content tags (§3, §5) |
+| A grammar qualifier becomes a headword | the draft closed `<g>` after `Прич.` and tagged the rest of the label as `<hw>` (`<hw>наст</hw><g>. вр.</g> <hw>цяку́чы</hw>`) | keep the whole qualifier in `<g>` and the real derived form in `<hw>`: `<g>Прич. наст. вр.</g> <hw>цяку́чы</hw>`, `<g>Прич. прошл. вр.</g> <hw>абцершы</hw>` (Ts) |
+| OCR debris is kept as a word | the draft copied `-л^ая-мае` from the raw where the checked XML reads `-мая-мае` | fix declension tails with the §9 list; a caret or letter run no word supports is debris, not a transcription (§9) |
 
 ## 13. Verification and commit
 

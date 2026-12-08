@@ -4,10 +4,10 @@
     },
     "search_boxes": {
         "entries": {
-            "placeholder": "Увядзіце слова, што хочаце знайсьці ў слоўніку"
+            "placeholder": "Увядзі слова ці выраз, што хочаш знайсьці ў слоўніку"
         },
         "sources": {
-            "placeholder": "Увядзіце назоў жарала"
+            "placeholder": "Увядзі назоў жарала"
         }
     },
     "app_buttons": {

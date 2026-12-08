@@ -3,11 +3,15 @@ import xml.etree.ElementTree as ElementTree
 
 from dictionary_app.utils.normalize_headword import has_keep_acc, resolve_headword, strip_quotes
 from dictionary_app.utils.remove_accents import remove_accents
+from dictionary_app.utils.extract_content_text import canonical_text
 from dictionary_app.utils.xml_schema import (
     ATTR_HW, ATTR_ID, ATTR_ENTRY, ATTR_EXCL, ATTR_KEEP_ACC
 )
 from markup_app.services.link_indexes import LinkIndexes, index_values
-from markup_app.services.link_text import normalize_headword, row_norm, split_sense_tail, strip_tags
+from markup_app.services.link_text import (
+    canonical_markup_text, normalize_headword, row_norm, split_attr_sense_tail,
+    split_sense_tail, strip_tags
+)
 from markup_app.utils.xml_patterns import EXCL_ATTR_RE, HW_ATTRS_TEXT_RE, HW_TEXT_RE
 
 
@@ -68,15 +72,14 @@ class BrokenLinkAnalyzer:
 
         flags = {}
         for source_file, block in self._source_blocks():
-            entry_ids = self._indexes.entry_ids(block, source_file)
+            entry_ids = self._indexes.block_entry_ids(block, source_file)
             if not entry_ids:
                 continue
-            key_ids = entry_ids if len(entry_ids) == 1 else [None]
             for span_flags, hw_norms in self._span_flags(block):
                 if not span_flags:
                     continue
                 for hw_norm in hw_norms:
-                    for entry_id in key_ids:
+                    for entry_id in entry_ids:
                         flags.setdefault(
                             (source_file, entry_id, hw_norm), set()
                         ).update(span_flags)
@@ -168,7 +171,7 @@ class BrokenLinkAnalyzer:
 
         regions = self._collect_regions(root)
         all_hws = [elem for elem in root.iter() if elem.tag == 'hw']
-        entry_hw_texts = [''.join(hw.itertext()).strip() for hw in all_hws]
+        entry_hw_texts = [canonical_text(hw).strip() for hw in all_hws]
         entry_hw_ids = {hw.get(ATTR_ID) or '' for hw in all_hws}
         element_spans = self._element_spans(root, text)
 
@@ -250,7 +253,7 @@ class BrokenLinkAnalyzer:
 
     def _see_parts_from_match(self, text, match):
         attrs = dict(_SEE_ATTR_RE.findall(match.group(1)))
-        inner = strip_tags(match.group(2)).strip()
+        inner = canonical_markup_text(match.group(2)).strip()
         word = strip_quotes(inner) or inner or ''
         if '<n' in match.group(2):
             tail = text[match.end():].split('<', 1)[0]
@@ -262,7 +265,7 @@ class BrokenLinkAnalyzer:
 
     @staticmethod
     def _see_parts(see):
-        word = ''.join(see.itertext()).strip()
+        word = canonical_text(see).strip()
         word = strip_quotes(word) or word
         entry_attr = strip_quotes(see.get(ATTR_ENTRY) or '')
         hw_attr = strip_quotes(see.get(ATTR_HW) or '')
@@ -273,6 +276,11 @@ class BrokenLinkAnalyzer:
 
     def _classify(self, word, entry_attr, hw_attr):
         word, senses = split_sense_tail(word)
+        entry_attr, entry_senses = split_attr_sense_tail(entry_attr)
+        hw_attr, hw_senses = split_attr_sense_tail(hw_attr)
+        for sense in entry_senses + hw_senses:
+            if sense not in senses:
+                senses.append(sense)
         norm = normalize_headword(word)
         word_rows = self._indexes.by_normalized_headword().get(norm, ())
         if word_rows and remove_accents(word) != word:
@@ -342,7 +350,7 @@ class BrokenLinkAnalyzer:
 
         regions = self._collect_regions(root)
         all_hws = [elem for elem in root.iter() if elem.tag == 'hw']
-        entry_hw_texts = [''.join(hw.itertext()).strip() for hw in all_hws]
+        entry_hw_texts = [canonical_text(hw).strip() for hw in all_hws]
         entry_hw_ids = {hw.get(ATTR_ID) or '' for hw in all_hws}
 
         spans = []

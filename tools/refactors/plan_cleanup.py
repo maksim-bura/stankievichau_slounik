@@ -175,7 +175,7 @@ def render(root, scenario, config, metrics, findings, folders):
             len(metrics), sum(m['lines'] for m in metrics)),
         '- NEXT: confirm with the user — thorough (whole codebase) or quick '
         '(changed files only), and whether behavior changes are allowed '
-        '(tools/DEVELOPMENT_PRACTICES.md §8.11)',
+        '(tools/docs/DEVELOPMENT_PRACTICES.md §8.11)',
         '- NEXT: keep a verification baseline before touching anything',
         '',
     ]
@@ -212,9 +212,9 @@ def render(root, scenario, config, metrics, findings, folders):
     lines.append('- [ ] scope + scenario confirmed with the user')
     lines.append('- [ ] baseline captured (DB rows / expected probe output)')
     lines.append('- [ ] dead code removed, one owner per rule')
-    lines.append('- [ ] renames/moves applied through tools/rewrite_imports.py')
+    lines.append('- [ ] renames/moves applied through tools/refactors/rewrite_imports.py')
     lines.append('- [ ] behavior changes: consent recorded before editing')
-    lines.append('- [ ] tools/check_cleanup.py green')
+    lines.append('- [ ] tools/checks/check_cleanup.py green')
     lines.append('- [ ] docs updated, temp files removed, diff reviewed')
     lines.append('')
     lines.append('## Raw counts')

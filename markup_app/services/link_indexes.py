@@ -4,7 +4,9 @@ import xml.etree.ElementTree as ElementTree
 from dictionary_app.utils.normalize_headword import resolve_headword
 from dictionary_app.utils.remove_accents import remove_accents
 from dictionary_app.utils.xml_schema import ATTR_N
-from markup_app.services.link_text import normalize_headword, row_norm, strip_tags
+from markup_app.services.link_text import (
+    canonical_markup_text, normalize_headword, row_norm
+)
 from markup_app.utils.xml_patterns import ENTRY_ID_RE, EXCL_ATTR_RE, HW_ATTRS_TEXT_RE
 
 
@@ -42,7 +44,7 @@ def _main_headword(block):
     for match in HW_ATTRS_TEXT_RE.finditer(block):
         if EXCL_ATTR_RE.search(match.group(1)):
             continue
-        return row_norm(strip_tags(match.group(2)).strip())
+        return row_norm(canonical_markup_text(match.group(2)).strip())
     return None
 
 
@@ -56,6 +58,7 @@ class LinkIndexes:
         self._entry_senses = None
         self._entry_indexes = None
         self._row_index_cache = None
+        self._body_cache = None
 
     def invalidate(self):
         self._rows_cache = None
@@ -64,16 +67,17 @@ class LinkIndexes:
         self._entry_senses = None
         self._entry_indexes = None
         self._row_index_cache = None
+        self._body_cache = None
 
     def rows(self):
         if self._rows_cache is not None:
             return self._rows_cache
         cursor = self._connection().cursor()
         rows = []
-        cursor.execute("SELECT id, headword, entry_link, hw_xml_id, keep_acc FROM dictionary")
+        cursor.execute("SELECT id, canonical_headword, entry_link, hw_xml_id, keep_acc FROM dictionary")
         rows.extend(cursor.fetchall())
         cursor.execute(
-            "SELECT main_entry_id, headword, link, hw_xml_id, keep_acc FROM sub_headwords"
+            "SELECT main_entry_id, canonical_headword, link, hw_xml_id, keep_acc FROM sub_headwords"
         )
         rows.extend(cursor.fetchall())
         self._rows_cache = rows
@@ -159,7 +163,7 @@ class LinkIndexes:
         cursor = self._connection().cursor()
         by_link = {}
         by_hw = {}
-        cursor.execute("SELECT id, headword, entry_link, source_file FROM dictionary")
+        cursor.execute("SELECT id, canonical_headword, entry_link, source_file FROM dictionary")
         for entry_id, headword, entry_link, source_file in cursor.fetchall():
             if entry_link:
                 by_link.setdefault(
@@ -182,17 +186,40 @@ class LinkIndexes:
             return []
         return by_hw.get((source_file, main_hw), [])
 
+    def block_entry_ids(self, block, source_file):
+        entry_ids = self.entry_ids(block, source_file)
+        if len(entry_ids) <= 1:
+            return entry_ids
+        target = re.sub(r'\s+', '', block)
+        matches = [
+            entry_id for entry_id in entry_ids
+            if self._entry_body(entry_id) == target
+        ]
+        return matches or entry_ids
+
+    def _entry_body(self, entry_id):
+        if self._body_cache is None:
+            self._body_cache = {}
+        if entry_id in self._body_cache:
+            return self._body_cache[entry_id]
+        cursor = self._connection().cursor()
+        cursor.execute("SELECT xml FROM entry_body WHERE id = ?", (entry_id,))
+        row = cursor.fetchone()
+        body = re.sub(r'\s+', '', row[0]) if row and row[0] else None
+        self._body_cache[entry_id] = body
+        return body
+
     def entry_senses(self):
         if self._entry_senses is not None:
             return self._entry_senses
         entry_senses = {}
         for source_file, block in self._source_blocks():
-            entry_ids = self.entry_ids(block, source_file)
+            entry_ids = self.block_entry_ids(block, source_file)
             if not entry_ids:
                 continue
             block_senses = self._block_sense_attrs(block)
             for entry_id in entry_ids:
-                entry_senses[entry_id] = block_senses
+                entry_senses.setdefault(entry_id, set()).update(block_senses)
         self._entry_senses = entry_senses
         return entry_senses
 

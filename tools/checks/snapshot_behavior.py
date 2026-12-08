@@ -7,7 +7,7 @@ import sys
 import xml.etree.ElementTree as ElementTree
 from pathlib import Path
 
-TOOLS_DIR = Path(__file__).resolve().parent
+TOOLS_DIR = Path(__file__).resolve().parent.parent
 PROJECT_ROOT = TOOLS_DIR.parent
 
 sys.path.insert(0, str(PROJECT_ROOT))

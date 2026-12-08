@@ -9,7 +9,7 @@ app has its own guide.
 - `markup_app/AGENTS.md` — markup app architecture (editor, save flow, link
   markers, completion, broken-link filters).
 - `markup_app/data/MARKUP_PATTERNS.md` — raw OCR → XML markup conventions.
-- `tools/DEVELOPMENT_PRACTICES.md` — workflow, tooling (including every script in
+- `tools/docs/DEVELOPMENT_PRACTICES.md` — workflow, tooling (including every script in
   `tools/`), environment, code standards, end-of-cycle cleanup checklist.
 
 Do not restate those files here; cross-reference them.
@@ -42,7 +42,7 @@ stankievichau_slounik/
 │   └── run.py               # launcher
 ├── markup_app/              # entry editor; imports dictionary_app, never the reverse
 │   └── AGENTS.md            # markup-only architecture
-└── tools/                   # helper scripts + DEVELOPMENT_PRACTICES.md
+└── tools/                   # grouped helper scripts; docs/ has DEVELOPMENT_PRACTICES.md
 ```
 
 `dictionary_app/utils/` (shared primitives):
@@ -51,11 +51,12 @@ stankievichau_slounik/
 |---|---|
 | `remove_accents.py` | `remove_accents` |
 | `sort_keys.py` | `alphabet_sort_key`, `SORT_ORDER_STANDARD`/`SORT_ORDER_DICTIONARY`, `entry_id_sort_key`, `encode_order_key` |
-| `normalize_headword.py` | `strip_quotes`, `resolve_headword`, `has_keep_acc`, `normalize_jo_to_je` |
+| `normalize_headword.py` | `strip_quotes`, `resolve_headword`, `result_headword`, `has_keep_acc`, `normalize_jo_to_je` |
 | `collapse_duplicates.py` | `collapse_with_identities` |
 | `compile_search_regex.py` | `compile_search_regex` |
-| `extract_content_text.py` | `is_excluded_child`, `content_text`, `hw_text_excluding_n(…, sep_marker)`, `d_hw_variants`, `index_text` |
+| `extract_content_text.py` | `is_excluded_child`, `content_text`, `canonical_text`, `hw_text_excluding_n(…, sep_marker)`, `d_hw_variants`, `index_text` |
 | `measure_scrollbars.py` | `scrollbar_extent`, `vertical_scrollbar_shown`, `overlay_right_inset` |
+| `justify_document.py` | `justify_document` (block-level `Qt.AlignJustify` for rendered documents) |
 | `scroll_state.py` | `ScrollState` |
 | `install_global_copy.py` | `install_global_copy` |
 | `constants.py` | glyphs + URL schemes + `SEP_SORT_SENTINEL` (single source) |
@@ -94,8 +95,8 @@ stankievichau_slounik/
   identical list rows (e.g. `зачапіцца` returns entry 88 twice). Keep it `ALL` —
   the markup duplicate-group filter relies on every row being visible. The
   results LIST collapses same-entry duplicates to one row via
-  `collapse_with_identities` (key = DB entry id + accent-resolved headword,
-  first occurrence wins; it also returns each surviving row's identity so the
+  `collapse_with_identities` (key = DB entry id + accent-resolved canonical
+  headword, first occurrence wins; it also returns each surviving row's identity so the
   list never re-resolves it); genuine homonyms in DIFFERENT entries stay, and
   the SQL is never narrowed. The build enforces the same invariant: `insert_entry`
   emits EVERY non-`excl`, non-main `<hw>` as a `sub_headwords` row with **no
@@ -121,13 +122,20 @@ stankievichau_slounik/
 - Preview results are cached in the LRU `_preview_cache`
   (`_PREVIEW_CACHE_MAX_SIZE = 2048`) under
   `(entry_id, headword, keep_acc, tag, pattern)`.
-- `SearchEngine.get_main_headword(entry_id, xml_string)` returns the FIRST `<hw>`'s
-  full text (`''.join(element.itertext()).strip()`), including an embedded `<n>`
-  and an `excl` variant — the canonical main-vs-sub comparison text. It
-  deliberately does NOT skip `excl`.
-- `SearchEngine.get_main_headword_display(...)` returns the display form (accents
-  resolved via `resolve_headword`), used for anchor scrolling and highlight-word
-  comparison.
+- Every public result row is
+  `(id, headword, xml, entry_link, source_file, previews, keep_acc,
+  canonical_headword)`: index 1 is the exact display text, index 6 is `keep_acc`,
+  and index 7 is the lossless canonical form. `result_headword(result)` returns
+  index 7 (index 1 fallback). List labels, navigation identities, and previews
+  use it; entry pane, editor, and source-block `<hw>` matching keep index 1
+  (see `<omit>`).
+- `SearchEngine.get_main_headword(entry_id, xml_string)` returns the FIRST
+  `<hw>`'s canonical text (`canonical_text(...)`), keeping an embedded `<n>` and
+  an `excl` variant but dropping any `<omit>` content — the main-vs-sub
+  comparison text. It deliberately does NOT skip `excl`.
+- `SearchEngine.get_main_headword_display(...)` returns that canonical text in
+  its accent-resolved anchor form (`resolve_headword`), used for anchor
+  scrolling and highlight-word comparison.
 - List queries carry `NULL` instead of the entry XML;
   `SearchEngine.materialize_result(result)` loads the `entry_body` table's `xml`
   column when an entry is actually displayed.
@@ -136,11 +144,11 @@ stankievichau_slounik/
 
 | Context | Excluded elements |
 |---|---|
-| Translation (`<t>`) search indexing | `<src>`, `<st>`, `<g>`, `<see>`, `<i lang="vl">`, `<i excl="true">`, `<lang code="vl">`, `<lang code="la">`, `<lang excl="true">` |
+| Translation (`<t>`) search indexing | `<src>`, `<st>`, `<g>`, `<see>`, `<i lang="vl">`, `<i excl="true">`, `<b lang="vl">`, `<lang code="vl">`, `<lang code="la">`, `<lang excl="true">` (any child with `lang="vl"` is excluded) |
 | Translation preview highlight | Same as indexing — excluded children rendered but not highlightable |
-| Example (`<ex>`) search indexing | `<src>`, `<st>`, `<i lang="ru">`, `<lang code="ru">`, `<p lang="ru">` (any child carrying `lang="ru"` is excluded) |
+| Example (`<ex>`) search indexing | `<src>`, `<st>`, a nested `<t>` (Russian gloss), `<i lang="ru">`, `<lang code="ru">`, `<p lang="ru">` (any child carrying `lang="ru"` is excluded) |
 | Example preview highlight | Same as indexing |
-| Headword (`<hw>`) row indexing | `<hw excl="true">` |
+| Headword (`<hw>`) row indexing | `<hw excl="true">`; `<omit>` content (displayed, but not part of the canonical form) |
 
 The rules live once in `dictionary_app/utils/extract_content_text.py`
 (`is_excluded_child`, `content_text`, `index_text`) and are shared by the DB build
@@ -158,7 +166,8 @@ and the search engine.
   `SearchEngine.get_main_headword` does NOT skip it, and `is_target_headword` can
   point at it. In `•<hw excl="true">ёсьць</hw>, <hw>ёсьцяка</hw>` the comparison
   main is `ёсьць`, so clicking the listed `ёсьцяка` row points 👉 at `ёсьцяка`,
-  exactly like a sub-headword.
+  exactly like a sub-headword. Only the same-entry duplicate-main arrow rule
+  skips `excl` like indexing (`get_duplicate_main_headword`, see Entry Formatting).
 - Data example (`dictionary_Jo.xml`):
   `•<hw excl="true">ёсьць</hw>, <hw>ёсьцяка</hw>,—<i>см. под <see>ё</see>.</i>` —
   a homographic cross-ref variant that must not be indexed (real `ёсьць` stays a
@@ -166,6 +175,35 @@ and the search engine.
 - Applied at DB build (main row = first non-`excl` `<hw>`, sub-rows skip `excl`),
   preview headword aggregation, and `d_hw_variants`. The finger logic in
   `format/format_entry.py` and `get_main_headword` intentionally do NOT skip them.
+
+### `<omit>` (inside `<hw>`)
+
+- `<omit>` is an inline tag allowed ONLY inside `<hw>`. Its content is DISPLAYED
+  exactly in the dictionary entry pane and the markup editor/source block, but
+  the results list and previews show the canonical form. It is OMITTED from the
+  canonical headword used by search, `<see>` resolution, collation, list/nav
+  identities, and markup link analysis.
+- Example: `<hw>заця́м<omit>-</omit>іць</hw>` displays `заця́м-іць`; the canonical
+  form is `зацяміць`. A query carrying the omitted hyphen (`зацям-`) matches
+  nothing, `зацямі` matches, and `<see>зацяміць</see>` resolves to the headword.
+- Extraction is recursive, so the tag works at any depth
+  (`<hw>зацям<i><omit>-</omit>іць</i></hw>`). It lives once in `canonical_text` /
+  `hw_text_excluding_n` (`utils/extract_content_text.py`), so `sort_headword`,
+  both normalized columns, the collation keys, and the FTS input all derive the
+  canonical text automatically. Markup-side matching uses
+  `canonical_markup_text` (`markup_app/services/link_text.py`).
+- The DB keeps BOTH forms: `headword` is the exact display text (entry pane,
+  editor/source-block `<hw>` matching, and broken-link flag keys),
+  `canonical_headword` is the lossless canonical text (case, accents, and an
+  embedded `<n>` intact). The canonical form drives list/preview labels,
+  list/nav identities, the headword regex re-filter, `<see>` matching, and
+  markup link analysis.
+- `<see>` content and `entry=` / `hw=` / `g hw=` attribute values must be
+  written in canonical form (never contain `<omit>`). The formatter canonicalises
+  a `<see>`'s content for its link target while keeping the displayed label
+  exact.
+- `omit` renders transparently (no wrapper class); literal parens inside it are
+  kept plain like the surrounding `<hw>`.
 
 ### Source Data State
 
@@ -204,17 +242,32 @@ and the search engine.
   the sense (walk `<t>` → `<sense>` crossing a `<d>`): a sub-headword is its own
   entry and must not carry the main sense number. When the matched `<t>` is
   directly preceded by an `<ex>` with `—` tail, the whole `<ex>—<t>` block is
-  emitted as `<span class="g">…</span>—` + the `<t>` preview; if that `<ex>` is
-  itself preceded by a `<t>` (the `t . ex — t` chain), that `<t>` is leading
-  context too. No context from further-back siblings (avoids leaking e.g. a
-  `<b>:</b>` separator).
+  emitted as `<span class="g">…</span>—` + the `<t>` preview. Its leading `<t>`
+  context is the **first `<t>` of the matched element's span**, not merely the
+  immediately preceding one: the nearest ancestor among `<sense>` (its first
+  direct `<t>` after `<n>`/`<b>`), `<d>` (its first direct `<t>`), or `<entry>`
+  (its first direct `<t>`). A sub-entry `<d>` is its own span, so it never borrows
+  the main sense translation. The first `<t>` is not used when it IS the matched
+  element; it is instead suppressed from standalone previews when a later matched
+  `<t>` in the same span renders it as leading (see absorbed-`<t>` suppression).
 - **Nested-`<t>` suppression (translation only):** a matched `<t>` with a
   matched `<t>` ancestor is dropped; the ancestor's preview already renders it
   as content, so the same nested translation is not appended twice.
-- **Absorbed-`<t>` suppression (translation only):** when a matched `<t>` is
-  immediately followed by an `<ex>` (with `—` tail) whose next sibling is another
-  matched `<t>`, the earlier `<t>` becomes the later one's leading context and is
-  NOT emitted standalone.
+- **Absorbed-`<t>` suppression (translation only):** two passes, both keyed to
+  the span's first `<t>`.
+  - First-`<t>` absorption: when the span's first `<t>` matches and a later
+    matched `<t>` in the same span is preceded by `<ex>—`, the first `<t>` is
+    removed from the standalone preview list; the later preview carries it as
+    leading context. This covers non-adjacent matches and gap chains.
+  - Adjacent-chain suppression: when a matched `<t>` is immediately followed by
+    `<ex>—<t>` whose `<t>` is also matched, that later `<t>` is absorbed into the
+    earlier `<t>`'s trailing chain, so the chain renders once. Because first-`<t>`
+    absorption runs first, a first `<t>` that starts a matched chain stays as the
+    chain head (the later t is absorbed into it) instead of being duplicated.
+  - Edge: when the first `<t>` is unmatched and several non-chain later matches
+    exist in one span, each may repeat it as leading context; a first `<t>` that
+    is itself matched is not reused as leading for a separate gap chain (the
+    matched-guard keeps it from duplicating).
 - **Sense-number dedup (translation only):** the sense number is prepended at
   most ONCE per enclosing sense across an entry's previews — `highlight` tracks
   emitted sense ids. Both the embedded-`<t>`-in-`<ex>` builder and the plain
@@ -226,18 +279,32 @@ and the search engine.
   context is NOT gated: an unmatched preceding `<t>` still renders.
 - **Embedded-`<t>`-in-`<ex>` previews (translation only):** a matched `<t>`
   whose parent is an `<ex>` is never previewed as a bare fragment. Grouping
-  (`_group_embedded_t_matches`): by enclosing `<sense>` when one exists — ONE
-  combined preview of sense number + the sense's main `<t>` + every matching
-  `<ex>` in that sense; by the enclosing `<ex>` when the example sits outside
-  any sense — the preview is the WHOLE `<ex>` (no sense number, no outer `.t`
-  wrapper, just the `<span class="g">` example). In both cases the matched
-  nested `<t>` children are passed to `_element_preview_content` as
-  `include_children` (child ids), so they are rendered as normal content and the
-  query is highlighted inside them, while the rest of the example keeps the
-  usual ex exclusions (`<src>`/`<st>` excluded but shown). The headword comes
-  from `_preview_hw_fields` of the `<ex>`/matched element.
+  (`_group_embedded_t_matches`) is by **span** — ONE combined preview per nearest
+  `<sense>`, `<d>`, or `<entry>`. The preview is the sense number (sense spans
+  only), then the span's first `<t>` as leading context, then every matching
+  `<ex>` in that span. This applies the same first-`<t>` rule as the plain
+  previews: a `<d>` or `<entry>` span now shows its own first `<t>` too, while a
+  sense span uses its first direct `<t>`. The first `<t>` is skipped when it is an
+  ancestor of the matched `<ex>` and is added to `skipped_main_t` so it is not
+  emitted standalone. The combined preview is wrapped in `.t` when a leading
+  `<t>` exists, otherwise it is a bare `.g` example. Matched nested `<t>`
+  children are passed to `_element_preview_content` as `include_children` (child
+  ids), so they render as normal content and the query highlights inside them,
+  while the rest of the example keeps the usual ex exclusions (`<src>`/`<st>`
+  excluded but shown). The headword comes from `_preview_hw_fields` of the
+  matched element.
 - Example previews: trailing `—<t>` appended as `<span class="t">` when the
   pattern is detected.
+- **Example previews highlight inside `<see>` links:** example previews call
+  `HighlightFormatter.apply_highlight(..., protect_anchors=False)` because
+  `<see>` text is part of the example index; `<src>`/`<st>` stay unhighlightable
+  (their excluded block still protects any anchor inside). Translation previews
+  keep the default anchor protection — their `<see>` text is excluded from
+  indexing. A matched `<ex>` nested inside a `<t>` uses the ordinary `<ex>`
+  preview path — there is no embedded-`<ex>` branch to keep in sync. The
+  enclosing `<t>` is not shown, and the base `<ex>—<t>` sibling rule appends the
+  trailing `<t>` when the nested example's tail contains `—`; sense number,
+  headword fields, grouping, and paragraph breaks come from the matched `<ex>`.
 - Multiple matching elements with the same headword in one entry are **grouped**
   into one preview.
 - Results are deduplicated by `entry_id`; a deduped row attaches **all** the
@@ -254,13 +321,16 @@ and the search engine.
   inside the match's sense** (via `_enclosing_sense`) are joined with `|` (no `<d>`
   in the entry), or the first of those taken (entry has `<d>`s elsewhere but the
   match is outside one) — secondary headwords in OTHER senses are not appended.
-  Fallback: the caller's headword. The list renders `|` as `, ` and scrolls to the
-  first headword. `<hw excl="true">` is skipped in both paths.
+  Fallback: the caller's headword. Headwords come from `canonical_text`; the
+  n-stripped sort variant comes from `hw_text_excluding_n`. The list renders `|`
+  as `, ` and scrolls to the first headword. `<hw excl="true">` is skipped in
+  both paths.
 - Each preview is
   `{'headword', 'sort_headword', 'sort_hw_id', 'preview_html', 'paragraph_break'}`;
   `_show_previews` groups by display headword, sorts by
-  `alphabet_sort_key(sort_headword, sort_order)` for the active order, and
-  tie-breaks on `entry_id_sort_key(sort_id)` / `entry_id_sort_key(sort_hw_id)`.
+  `headword_sequence_sort_key(sort_headword, sort_order)` (per-headword keys, see
+  Collation Rules), and tie-breaks on `entry_id_sort_key(sort_id)` /
+  `entry_id_sort_key(sort_hw_id)`.
 
 ### Search Regex (`compile_search_regex`)
 
@@ -280,8 +350,9 @@ Accent-insensitive, wildcard-aware pattern that re-filters candidates.
 ### Accent-Handling Chain
 
 `remove_accents` is applied at EVERY layer: SQL `normalized_headword` at build,
-query normalization, result-list display text, entry-link matching, and preview
-headwords. Never drop it on one layer only.
+query normalization, canonical result-list labels/nav identities, entry-link
+matching, and preview headwords. Display-exact entry/editor text is untouched.
+Never drop it on one layer only.
 
 - **Exception — `keep-acc`:** a `<hw>` tagged `keep-acc` is NOT
   accent-stripped for display or identity. `resolve_headword(text, keep)` returns
@@ -307,8 +378,10 @@ headwords. Never drop it on one layer only.
   when the query's longest alphanumeric span (`_alphanumeric_span`) is ≥3 chars;
   otherwise via a SQL `LIKE` pattern (`?` → `_`, `*` → `%`, wrapped in `%`) over
   the normalized headword columns with `collapse_spaces=True`. Both paths then
-  re-filter by the compiled regex ON THE RAW (accented) headword text
-  (`pattern.search(r[1])`) — the regex is authoritative, FTS/LIKE only narrow.
+  re-filter by the compiled regex ON THE RAW (accented) CANONICAL text
+  (`pattern.search(r[11])`) — the regex is authoritative, FTS/LIKE only narrow.
+  Row index 11 is `canonical_headword`; `headword` (index 1) stays the exact
+  display text.
 - The regex is case-sensitive per letter (lowercase `ю` → `[юЮ]` matches both
   cases; uppercase `Ю` matches only `Ю`), so an uppercase query finds only
   uppercase headwords.
@@ -318,13 +391,16 @@ headwords. Never drop it on one layer only.
   `(alphabet_sort_key(sort_headword, sort_order), entry_id_sort_key(entry_link)
   or entry_id_sort_key(hw_xml_id))` via `sort_keys.encode_order_key`, whose byte
   order equals the Python tuple order.
-- Headword results keep their **display** headword (homonym number intact, e.g.
-  `ґале́ра ІІ`); only the SORT key is stripped (`sort_headword` removes embedded
-  `<n>` via `hw_text_excluding_n`). Distinct `<entry>`s such as `ґен І` and
+- SQL headword rows carry the exact **display** headword (homonym number intact,
+  e.g. `ґале́ра ІІ`); the list renders its canonical form via `result_headword`.
+  Only the SORT key is stripped (`sort_headword` removes embedded `<n>` via
+  `hw_text_excluding_n`). Distinct `<entry>`s such as `ґен І` and
   `ґен ІІ` stay separate rows; equal keys tie-break by entry ID.
 - Empty query returns ALL entries (dictionary + sub_headwords) deduplicated by
   `(id, headword)`, with `!SOURCES` filtered out.
-- Display headword text is always `resolve_headword(headword, keep_acc)`.
+- List/nav headword text is
+  `resolve_headword(result_headword(result), keep_acc)`; index 1 remains the
+  exact display headword for rendering the entry/editor.
 
 ### Collation Rules (`alphabet_sort_key` in `dictionary_app/utils/sort_keys.py`)
 
@@ -344,10 +420,11 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 - **`<sep />` breaks a digraph.** `hw_text_excluding_n(hw, SEP_SORT_SENTINEL)`
   (`SEP_SORT_SENTINEL` = `'\u0000'`, `utils/constants.py`) inserts the sentinel
   where the element sits, and `alphabet_sort_key` skips it, so `д<sep />з` ranks
-  as `д` then `з` instead of the `дз` token. `_normalized_headword` strips the
-  sentinel, so search text and the normalized columns still read `дз`; the
-  element renders as an empty span and adds nothing to the display `headword`.
-  No `<sep />` exists in the corpus yet.
+  as `д` then `з` instead of the `дз` token. The same walker drops `<omit>`
+  content, so ordering always uses the canonical form. `_normalized_headword`
+  strips the sentinel, so search text and the normalized columns still read `дз`;
+  the element renders as an empty span and adds nothing to the display
+  `headword`. No `<sep />` exists in the corpus yet.
 - Combining accents (U+0300/U+0301) are skipped, so accented and unaccented
   letters compare equally. A combining mark after a vowel records its rank index
   in `accent_positions`, so the unaccented form sorts first.
@@ -355,14 +432,19 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 - Word breaks rank BELOW all letters (`-` = 0, space = 1; letters start at rank
   2), so a multi-word entry groups right after its single headword; space ranks
   after hyphen.
-- The pipe `|` (joining multiple `<hw>`s in a preview sort key) ranks like a
-  space, so a completed first headword sorts before longer words with the same
-  prefix; groups tie-break by second, third, … headword.
-- Among equal prefixes, shorter words come first.
+- Punctuation (any Unicode `P*` character, including `!`, `?`, `.`, `,`, `(`, `)`,
+  `[`, `]`) ranks with hyphen at 0, so `ціха` < `ціха!` < `ціхамірна`.
+  Apostrophes are skipped entirely (see above).
+- Preview sort keys are compared **headword by headword**, not as one
+  concatenated string: `headword_sequence_sort_key` splits the stored `|`-joined
+  sort key and returns a tuple of `alphabet_sort_key` results. A completed first
+  headword beats a longer word with the same prefix (`ці` < `ці|чы` <
+  `ці што`), and only when the first headwords tie are the second, third, … keys
+  compared. Among equal prefixes, shorter words come first.
 - Case is NOT in the letter rank: uppercase letters only decide ties AFTER
   character ranks, so `юр` sorts before `Юр` (and `юрка` before `Юрка`).
-- Other non-alphabet characters fall back to `len(alphabet) + ord(ch)`, sorting
-  after letters with stable relative order.
+- Other non-alphabet characters (digits, symbols) fall back to
+  `len(alphabet) + ord(ch)`, sorting after letters with stable relative order.
 - Both orders are precomputed at build time into DB columns (see Database
   Schema): `collation_key` for standard, `collation_key_dictionary` for
   dictionary order. `SearchEngine.search(..., sort_order=…)` picks the matching
@@ -391,7 +473,10 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   `excl` stays visible but is replaced by placeholder characters when source
   abbreviations are matched (`_source_match_text`), so it can never become a
   source link. Placeholders keep the same length, so abbreviation positions
-  still map onto the rendered HTML.
+  still map onto the rendered HTML. Nested `src`/`st` children are masked the
+  same way, so a `<src>` inside an `<st>` keeps its own plain (non-italic)
+  `source-link` instead of being re-linked as an italic `st-link` by the
+  parent.
 - `LinkHandler.create_link` resolves source abbreviations via `SourceMapper`.
 - `format_entry(xml_string, is_sources=False)` caches HTML in an LRU
   (`_format_cache`, `_FORMAT_CACHE_MAX_SIZE = 512`, keyed by the XML string).
@@ -419,7 +504,7 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   make the tail inherit bold; no such case exists in the corpus, so this is not
   handled speculatively.
 - **Paren rule (symmetric, same `process_element` logic):** any literal `(` / `)`
-  inside `g`, `ex`, `i`, `st`, `see`, `hw` or `lang` is auto-wrapped in
+  inside `g`, `ex`, `i`, `st`, `see`, `hw`, `omit` or `lang` is auto-wrapped in
   `<span class="p">`, so parens stay non-italic even without `<p>` markup. `<hw>`
   is already non-italic by CSS; `lang` has no class of its own and inherits the
   surrounding style, so the wrap matters when it sits inside an italic parent.
@@ -451,13 +536,14 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   `CHECK_BLANK` (`⬜`), `RADIO_ON` (`🟢`), `RADIO_OFF` (`⚪`), `GEAR_MARKER`
   (`⚙️`), `MAGNIFIER_MARKER` (`🔍`), `BOOKS_MARKER` (`📚`), `ALPHABET_MARKER`
   (`🔠`),
-  `COLLAPSED_TRIANGLE_ENTITY`/`EXPANDED_TRIANGLE_ENTITY` (`▶`/`▼`),
+  `COLLAPSED_TRIANGLE_GLYPH`/`EXPANDED_TRIANGLE_GLYPH` (`▶`/`▼`) plus their
+  `COLLAPSED_TRIANGLE_ENTITY`/`EXPANDED_TRIANGLE_ENTITY` HTML forms,
   `SENSE_ANCHOR_PREFIX`, and `SCHEME_WORD/SOURCE/PREVIEW/WORD_ATTR/TOGGLE_SECTION`.
   Import the constant; never re-type a glyph/scheme. The arrow is used in the
   entry view (`headword-arrow`/`sense-arrow`) and injected by
   `render_sources.build_filtered_html` (which receives only the target anchor id);
-  the nav bar uses `BACK_ARROW`/`FORWARD_ARROW`; the nav-bar close and
-  sources-search close use `CROSS_MARKER`. Markup-only glyphs live in
+  the navigation bar uses `BACK_ARROW`/`FORWARD_ARROW`; the sources-search
+  close uses `CROSS_MARKER`. Markup-only glyphs live in
   `markup_app/utils/constants.py`.
 - **Tag attributes (single source):** `dictionary_app/utils/xml_schema.py` holds
   `ATTRIBUTES` (tag → ordered `(name, kind)`, `kind` = `TEXT`/`BOOL`), the
@@ -465,18 +551,28 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   completion prompt reads the same registry. `sources.xml` (`section/@id`) is a
   separate document shape and intentionally NOT in this registry.
 - **Arrow-suppression for homonyms:** whether the opened headword is the *main*
-  one MUST compare against the full `<hw>` text via
-  `SearchEngine.get_main_headword` (`''.join(hw.itertext()).strip()`), NEVER
-  `hw.text` — `hw.text` drops an embedded `<n>` numeral ("ґен " + "І") and makes
-  a homonym look like a sub-headword. Applies in ALL paths: entry-list click
+  one MUST compare against the canonical `<hw>` text via
+  `SearchEngine.get_main_headword` (`canonical_text(...)`), NEVER `hw.text` —
+  `hw.text` drops an embedded `<n>` numeral ("ґен " + "І") and makes a homonym
+  look like a sub-headword. Applies in ALL paths: entry-list click
   (`search_results_list.py`), see/word/nav links (`open_entry_by_headword`), and
   preview links. Sub-headword targets legitimately still get the arrow. A
   word/see link opening an entry whose target IS the main `<hw>` shows NO 👉. The
-  comparison main does NOT skip `excl`.
+  comparison main keeps `excl` variants but drops `<omit>` content, matching the
+  canonical target text. Exception: when another NON-`excl` `<hw>` in the SAME
+  entry has that canonical text under the same `keep-acc` comparison as
+  `is_target_headword` (exact if the candidate has `keep-acc`; different accent
+  placement under `keep-acc` is NOT identical), targeting the main headword
+  applies the target and `👉` appears on BOTH copies.
+  `SearchEngine.get_duplicate_main_headword` detects it from the cached parsed
+  entry and returns the main's exact canonical text for the target.
 - **Italics rule:** `.g`/`.ex`/`.i` are italic, but a nested `<hw>` inside a gloss
   (e.g. `один <hw>ґалёш</hw>`) and any inserted 👉 stay **non-italic** —
   `font-style: normal` on `.hw`, `.headword-arrow`, `.sense-arrow` in
-  `dictionary_app/theme/styles.py`.
+  `dictionary_app/theme/styles.py`. An `<st>` embedded in a `<hw>` (possibly
+  inside `<omit>`) keeps its own formatting: `.hw .st` / `.hw .st-link` are
+  `font-style: italic; font-weight: normal`, so the style marker stays italic
+  instead of inheriting the headword's bold.
 
 ### Source Mapping (`SourceMapper`)
 
@@ -510,8 +606,11 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 
 ### Entry Viewer (`EntryViewer`)
 
-- `DictTextBrowser` (QTextBrowser subclass) in a `QVBoxLayout` with
-  `NavigationBar` above.
+- `DictTextBrowser` (QTextBrowser subclass) sits in a `QGridLayout` row below the
+  horizontal `NavigationBar` (see Navigation Bar). An empty rail widget is
+  overlaid on the viewer's top-right in column 1, and the viewer reserves
+  `NAV_RAIL_WIDTH` as a constant right viewport margin (`setViewportMargins`) so
+  that strip stays empty.
 - Read-only, no external links (`setOpenExternalLinks(False)`), `ClickFocus`.
 - `DictTextBrowser` calls `setOpenLinks(False)` and installs its focus-frame
   style through `install_no_blue_focus_style(self)`
@@ -527,8 +626,11 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   URL, fails, and CLEARS the document. Keep the override for direct Python calls
   (`word:`, `source:`, `preview:`, checked against `SCHEME_*`).
 - **`setHtml` builds a detached document:** `QTextDocument` →
-  `setDefaultStyleSheet(ENTRY_STYLESHEET)` → `setHtml` → `DOCUMENT_MARGIN`
-  left/right on the root frame → `setDocument`; the replaced document is
+  `setDefaultStyleSheet(ENTRY_STYLESHEET)` → `setHtml` → `justify_document`
+  (block-level `Qt.AlignJustify`; CSS `text-align: justify` is ignored by this
+  Qt build) → `DOCUMENT_MARGIN` left and `right_margin` on the root frame
+  (`right_margin` defaults to `DOCUMENT_MARGIN`; icon-strip callers pass
+  `ICON_TEXT_MARGIN`) → `setDocument`; the replaced document is
   `deleteLater()`-ed. Margins are fixed before the widget lays the document out,
   so the widget does one layout at the final width instead of `QTextEdit.setHtml`
   plus a margin-triggered relayout (~22 → ~18 ms on the largest entry). The
@@ -550,21 +652,37 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 
 ### Navigation Bar (`NavigationBar`)
 
-- Fixed height `BAR_HEIGHT`; layout Back | Back-spacer | Flex-spacer | Forward |
-  stretch | Close.
-- Back/Forward: `NAV_BUTTON_WIDTH` wide, flat transparent, built by the local
-  `_nav_button(glyph, label)` helper. Each is a `QPushButton` whose text is empty
-  and whose only child is a centered rich-text `QLabel` filled by
-  `set_emoji_prefixed_text` (`dictionary_app/widgets/emoji_label.py`,
-  `WA_TransparentForMouseEvents` so clicks reach the button). Only the glyph
-  span is pinned to `EMOJI_FONT_STACK`; the label text stays `FONT_STACK`.
-  Never put the emoji in `QPushButton.setText` (the whole text then shapes under
-  Cambria and the first Back show costs ~233 ms) and never pin the whole button
-  to the emoji family (the Cyrillic label then pays the fallback, ~371 ms). See
-  Startup Latency for the measurements.
-- Close: `IconButton`, `BUTTON_SIZE`.
-- Visible only when `navigation_stack` has >1 entry; Back is hidden at index 0
-  (replaced by a fixed-width invisible spacer to keep layout stable).
+- A horizontal bar above the entry viewer, taking its own `QGridLayout` row
+  (`BAR_HEIGHT` 30), so showing or hiding it moves the entry text — the
+  pre-rail behaviour.
+- Back/Forward are flat labelled buttons (`_nav_button`,
+  `NAV_BUTTON_WIDTH` 95, `FLAT_BUTTON_STYLE`): glyph + text through
+  `set_emoji_prefixed_text` (`⬅️` `strings.nav.back`, `➡️`
+  `strings.nav.forward`), so the emoji stays in its own emoji-font span and
+  never shapes under Cambria (see Startup Latency). The text is centred in a
+  child `QLabel` that is transparent for mouse events.
+- `back_spacer` (fixed `NAV_BUTTON_WIDTH`, hidden while Back is visible) keeps
+  Forward in place when Back is hidden; `button_spacer`
+  (`NAV_SPACER_MIN_WIDTH`…`NAV_SPACER_MAX_WIDTH`, 5…15) absorbs the remaining
+  width before Forward.
+- A close `IconButton` (`CROSS_MARKER`, `BUTTON_SIZE`) hides the bar
+  (`clicked → hide`); `MainWindow` also connects it to `_dismiss_highlight`
+  (see Highlighting).
+- **Hidden without history:** the bar is hidden while `navigation_stack` has
+  ≤1 entry, including startup. `push()` shows it once real history exists and
+  `clear()` hides it again.
+- `update_buttons()` shows Back only when `current_index > 0` (swapping in
+  `back_spacer`) and shows Forward only when
+  `current_index < len(navigation_stack) - 1`.
+- **Empty rail:** the viewer still reserves `NAV_RAIL_WIDTH`
+  (`BUTTON_SIZE.width() × 2`, `dictionary_app/theme/layout_constants.py`) as a
+  constant right viewport margin (`setViewportMargins`) and renders with
+  `right_margin=ICON_TEXT_MARGIN`; an empty `rail` widget is overlaid on the
+  viewer's top-right (`Qt.AlignTop | Qt.AlignRight`). `_update_rail_inset`
+  (on the viewer's `verticalScrollBar().rangeChanged`) sets the overlay
+  column's minimum width to `overlay_right_inset(container, viewer)`, so the
+  reserved strip clears the scrollbar when present and sits flush right
+  otherwise. The strip stays reserved whether or not the bar is visible.
 - Stack entries carry `{headword, sense_parts, entry_row_id, target}`; `push()`
   truncates forward history on a new push — see Navigation History.
 - `_PREVIEW_SENTINEL` (`'__preview__'`, module constant in
@@ -574,8 +692,8 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 ### Results List (`SearchResultsList`)
 
 - `QListView` + `ResultsListModel` (a `QAbstractListModel`) renders only visible
-  rows. The model stores `(display, headword)` pairs and exposes `DisplayRole`
-  and `ROLE_HEADWORD`.
+  rows. The model stores `(accent-resolved canonical identity, canonical
+  headword)` pairs and exposes `DisplayRole` and `ROLE_HEADWORD` (both canonical).
 - Fixed width `RESULTS_MIN_WIDTH`, horizontal scrollbar always off, no focus
   policy — keyboard nav goes through `SearchBox` signals via
   `navigate_rows`/`select_row`.
@@ -603,11 +721,12 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   loop.
 - `on_clicked(index, formatter, display_entry, scroll_to_anchor)` indexes
   **positionally** into `current_results[index.row()]` (bounds-guarded). It
-  materializes the lazy row (`materialize_result`), computes `<hw>` equality via
+  materializes the lazy row (`materialize_result`), takes the clicked canonical
+  headword via `result_headword`, computes `<hw>` equality via
   `get_main_headword` (does NOT skip `excl`), sets `set_target_subheadword` when
-  the clicked headword differs from the main headword, then `display_entry` +
-  scroll, and finally calls `navigation_bar.clear()` **before** returning the
-  applied target (keep that order).
+  it differs from the main headword, then `display_entry` + scroll, and finally
+  calls `navigation_bar.clear()` **before** returning the applied target (keep
+  that order).
 - `find_by_headword` / `find_by_identity` / `find_by_id` serve navigation.
 
 ### Tooltip Timing (`dictionary_app/widgets/tooltip_timing.py`)
@@ -692,10 +811,19 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   viewer top-right in a 2-column `QGridLayout` (viewer spans both; column 1 is a
   spacer). `_update_floating_button_inset` sets column 1's minimum width to
   `overlay_right_inset(...)` on every `rangeChanged`, so the button clears the
-  scrollbar when present and sits flush right otherwise.
+  scrollbar when present and sits flush right otherwise. It also recomputes when
+  the panel is shown and when the search bar opens or closes (the magnifier is
+  swapped for the close button), because those swaps change the viewer width and
+  scrollbar without a `rangeChanged`. The viewer keeps a
+  constant right viewport margin of `BUTTON_SIZE.width()`, so sections end at the
+  reserved icon strip instead of scrolling underneath the fixed button, and its
+  document right margin toward that strip is `ICON_TEXT_MARGIN` (0). Text then
+  stops exactly at the strip edge, leaving the icon the same visible allowance
+  on its top, right, and left (its own centered button padding).
 - Toggle button (`SourcesButton`): `BOOKS_MARKER`, `MenuButton` subclass.
 - Loaded from `dictionary_app/data/sources.xml`; HTML from
-  `format/render_sources.build_filtered_html`.
+  `format/render_sources.build_filtered_html`. The shared `DictTextBrowser.setHtml`
+  justifies the rendered sections.
 - **Lazy load (preserve):** `sources.xml` is parsed only on first use via
   `_ensure_loaded()` (called from `_rebuild_content`, `scroll_to_source`,
   `_on_search`, `toggle`), so window startup never pays for it. It ONLY parses;
@@ -759,7 +887,9 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   `last_anchor`.
 - `handle_resize()`: re-scrolls to `last_anchor` if set (no debounce timers).
 - `cache_scroll()`: saves only the scrollbar value (an integer).
-- `restore_content(html)`: sets HTML and restores the saved scroll value.
+- `restore_content(html)`: sets HTML with the `right_margin` the instance was
+  constructed with (`ICON_TEXT_MARGIN` for the entry viewer, `DOCUMENT_MARGIN`
+  by default) and restores the saved scroll value.
 - `clear_cache()`: clears the scroll value and `last_anchor`.
 - `last_anchor` is set to `None` after every `display_entry` and `clear_cache`.
 
@@ -773,11 +903,11 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   `verticalScrollBar().maximum() > 0`, never `isVisible()` (which lags the layout
   step emitting `rangeChanged`).
 - `overlay_right_inset(container, scroll_area)`: right inset for a top-right
-  overlay button = `container.width() - scroll_area.mapTo(container, ...).x() +
+  overlay (entry-viewer rail, sources magnifier, markup editor icon strip) =
+  `container.width() - scroll_area.mapTo(container, ...).x() +
   scroll_area.frameWidth() + scrollbar_extent(scroll_area)`; `0` when hidden.
   Covers any frame/pane between container and scroll area (e.g. the markup tab
-  pane), so the button's right edge meets the scrollbar's left edge.
-
+  pane), so the overlay's right edge meets the scrollbar's left edge.
 ### Link Routing (`on_link_clicked` + `open_entry_by_headword`)
 
 - Schemes (`dictionary_app/utils/constants.py`): `word:`, `wordattr:`,
@@ -796,9 +926,16 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   splitting on `|`, otherwise the target arrives as `E%7CH` and lookup fails.
 - **`<see>` target forms:**
   - `<see>TEXT</see>` → `word:TEXT`
-  - `<see hw="H">TEXT</see>` → `wordattr:H` (bare whole-entry; text is the label)
+  - `<see hw="H">TEXT</see>` → `wordattr:H` (bare whole-entry; text is the label); trailing sense parts in `TEXT` are preserved in the target
   - `<see entry="E">TEXT</see>` → `wordattr:E|TEXT`
-  - `<see entry="E" hw="H">TEXT</see>` → `wordattr:E|H`
+  - `<see entry="E" hw="H">TEXT</see>` → `wordattr:E|H`; trailing sense parts in `TEXT` are preserved in the target
+  - The `TEXT` used for the target is `canonical_text(see)` (any `<omit>` content
+    dropped); the rendered label stays the exact text. Attribute values are
+    already canonical plain text (they cannot contain tags). A `<see>` embedding
+    `<b>` keeps the bold label and emits `wordattr:` with the accent-preserving
+    canonical text, so `<see><b>ацярушы́ць</b></see>` resolves to the sub-headword
+    `<hw>ацярушы́ць</hw>` instead of the owning entry's main headword; trailing
+    sense parts stay on the target.
 - **Accent preservation on attribute sees:** `entry`/`hw` targets are emitted via
   `LinkHandler.create_word_attr_link` under `wordattr:` and parsed with
   `keep_accents=True`. `on_link_clicked` routes them to
@@ -810,37 +947,47 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 - **`<see>` text resolution (`get_entry_by_headword`) is EXACT — case- and
   space-preserving:** SQL equality on `normalized_headword`/
   `normalized_plain_headword` (spaces preserved) across BOTH tables, then exact
-  `remove_accents(matched_text) == remove_accents(target)`; the first candidate
+  `remove_accents(canonical_headword) == remove_accents(target)` (the canonical
+  column, so `<omit>` content never participates); the first candidate
   matching with the SAME case wins (a case-distinct `Юр` vs `юр` is never
   conflated). `collapse_spaces=True` appears only in the search-box LIKE
   narrowing (`_like_pattern`); the final regex filter uses `\s+`. The click path
   never applies `normalize_jo_to_je`. `remove_accents` never touches `ў`
   (U+045E), so `<see>ў</see>` ↔ `<hw>ў</hw>` resolves in precomposed form.
+- **Text sees matching a sub-headword resolve to the OWNING entry:** the packed
+  row returned for a `sub_headwords` hit carries the parent entry's display
+  headword, but the final exact filter compares that hit's own
+  `sub_headwords.canonical_headword`, never the parent canonical text. So
+  `<see>даціраць 1, 2</see>` opens the `це́рці` entry with senses `[1, 2]`;
+  collapsing the two canonical columns here makes such sub-headword links
+  resolve to an empty page.
 - **Scoped target resolution is entry-local:** `get_entry_sub_headword(entry_row_id,
   target)` looks only inside the resolved entry's own sub-headwords, so a homonym
   elsewhere can never be picked up. It matches `<hw id>` exactly first, then
-  de-accented sub-headword text **CASE-EXACTLY**; an **ambiguous text match
+  de-accented **canonical** sub-headword text **CASE-EXACTLY**; an **ambiguous text match
   (more than one)** returns `(None, None)` and the author must use the explicit
   `hw` attribute. A scope matching nothing or ambiguously is a MISS, not a
   fallback to the whole entry (see the empty-page rule below).
 - **`<see>` with a homonym `<n>`**: the target is built from the whole `<see>`
-  content (`itertext`, including an embedded `<n>`), so
+  content (`canonical_text`, including an embedded `<n>`), so
   `<see>грыжа <n>ІІ</n>, 1, 2</see>` renders `грыжа ІІ, 1, 2` as a `word:` link to
   `грыжа ІІ` with senses `[1, 2]`. `LinkHandler.parse_link_text` is token-based:
   it detaches a *trailing* sense list (digit or single-letter tokens) from the
   word; a trailing Roman numeral (Cyrillic `І`/`і`, Latin `I`/`i`, `V`, `X`) stays
-  on the word as the homonym marker. `get_entry_by_headword` falls back to
-  comparing accent-stripped *display* headwords when the stripped index has no
-  match — required because homonyms are indexed n-stripped.
+  on the word as the homonym marker. `get_entry_by_headword`'s final exact filter
+  compares accent-stripped *canonical* headwords (the normalized columns only
+  narrow), so `<omit>` content never participates; homonym numerals stay in the
+  canonical text.
 - **Preview links** (`preview:{entry_id}|{anchor}`): URL-decode the anchor if it
   contains `%`; look up via `find_by_id` on current results first, else
   `get_entry_by_id`. Set `_highlight_entry = True`, save `_last_preview_html`,
-  and push the headword with `_PREVIEW_SENTINEL` as the older entry.
+  and push the canonical headword (`result_headword`) with `_PREVIEW_SENTINEL`
+  as the older entry.
 - **`_PREVIEW_SENTINEL`**: `open_entry_by_headword` intercepts it and calls
   `_restore_preview()` (restores `_last_preview_html`, clears display state and
-  nav bar). Preserve the sentinel and always set `_highlight_entry = True` when
-  following a preview link. The nav-bar clear is INTENDED: previews terminate the
-  entry-history chain.
+  the navigation history). Preserve the sentinel and always set
+  `_highlight_entry = True` when following a preview link. The nav clear is
+  INTENDED: previews terminate the entry-history chain.
 - `open_entry_by_headword(headword, sense_parts=None, target_hw=None,
   from_navigation=False, from_word_link=False, from_attr=False,
   entry_row_id=None, target_subheadword=None)`:
@@ -882,9 +1029,10 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 
 ### Navigation History (`NavigationBar.push` + display state)
 
-- **Navigation identity = `(headword, entry_row_id, sub-headword target,
-  sense_parts)`.** All four participate in dedup; sense/scoped links create a real
-  step even when the entry is unchanged. A repeated identical click is a no-op.
+- **Navigation identity = `(canonical headword, entry_row_id, sub-headword
+  target, sense_parts)`.** All four participate in dedup; sense/scoped links
+  create a real step even when the entry is unchanged. A repeated identical click
+  is a no-op.
 - `push(headword, sense_parts, old_headword, entry_row_id=None, old_row_id=None,
   target=None, old_target=None, old_senses=None)`.
 - The stack tip must be the entry actually being left. It can be stale because a
@@ -914,8 +1062,10 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   `COLOR_HIGHLIGHT_BG` (`dictionary_app/theme/styles.py`).
 - Same-entry see links preserve the highlight (`_highlighted_entry_id` matches);
   different-entry see links clear it.
-- Nav-bar close → `_dismiss_highlight()` re-renders without highlight and clears
-  `_search_pattern`.
+- The navigation bar's close button dismisses the highlight
+  (`_dismiss_highlight`): it re-renders the current entry without highlighting
+  and clears `_search_pattern` / `_highlighted_entry_id`, so the highlight
+  also clears on the next search or different-entry navigation.
 - Applied via `SearchEngine.apply_highlight`, delegating to
   `HighlightFormatter` (`format/highlight_formatter.py`). Previews are built by
   `PreviewBuilder` (`format/entry_previews.py`), which owns the match search and
@@ -924,7 +1074,9 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   - `apply_highlight` protects `<a>` tags (`_ANCHOR_RANGE_RE`) and each excluded
     class block via `_protect_class_blocks` (manually tracks `<span>` nesting
     depth to find the matching close); protected blocks become placeholders, so
-    the regex scans only highlightable (indexed-equivalent) text;
+    the regex scans only highlightable (indexed-equivalent) text. Example
+    previews opt out of the anchor protection (`protect_anchors=False` — see
+    Preview System);
   - `PreviewBuilder._element_preview_content` wraps excluded children in
     `<span class="search-excluded">` and passes
     `exclude_classes=[EXCLUDED_HIGHLIGHT_CLASS]` (same class as the Exclusion
@@ -936,12 +1088,18 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 - In `MainWindow.display_entry` the exclude set starts with `hw` **always**. When
   `_search_normalize` is True (translations-only), `ex` is also excluded. When
   `_search_in_headwords` is True, `t` is excluded. `<hw>` is NEVER highlighted in
-  any Belarusian-headword search variant.
+  any Belarusian-headword search variant. Belarusian examples-only (headwords
+  OFF, examples ON) therefore excludes only `hw`: matching text highlights in a
+  plain `<ex>` **and** in an `<ex>` embedded in a `<t>`; `<t>` text itself is also
+  highlightable in that mode.
 
 ### Global Shortcut
 
-- Ctrl+C copies the selection from any QTextEdit via `install_global_copy`
-  (`dictionary_app/utils/install_global_copy.py`), installed by both windows.
+- Ctrl+C is the window-level `QShortcut` from `install_global_copy`
+  (`dictionary_app/utils/install_global_copy.py`), installed by both windows. It
+  copies the focused `QLineEdit` selection when there is one (search/sources
+  boxes), else the first `QTextEdit` with a selection — so copy keeps working when
+  the selected text sits in an unfocused viewer or editor.
 
 ### Localization Strings
 
@@ -964,7 +1122,7 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 
 ## Writing Conventions
 
-- No comments in code (hard rule; see `tools/DEVELOPMENT_PRACTICES.md`).
+- No comments in code (hard rule; see `tools/docs/DEVELOPMENT_PRACTICES.md`).
 - Module-level constants, no inline literals (`theme/layout_constants.py` for
   metrics, `utils/constants.py` for glyphs/schemes, `theme/styles.py` for
   colors/styles).
@@ -985,9 +1143,11 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 
 - `dictionary`: `(id INTEGER PRIMARY KEY, headword, sort_headword,
   normalized_headword, normalized_plain_headword, collation_key BLOB, entry_link,
-  hw_xml_id, source_file, keep_acc, collation_key_dictionary BLOB)` — `headword`
-  keeps the full display text; `sort_headword` drops embedded `<n>` (and encodes
-  `<sep />` as `SEP_SORT_SENTINEL`); `collation_key` /
+  hw_xml_id, source_file, keep_acc, collation_key_dictionary BLOB,
+  canonical_headword)` — `headword` keeps the full display text; `sort_headword`
+  drops embedded `<n>` and `<omit>` content (and encodes `<sep />` as
+  `SEP_SORT_SENTINEL`); `canonical_headword` is the lossless canonical text
+  (display minus `<omit>` content, `<n>` kept); `collation_key` /
   `collation_key_dictionary` are the two precomputed order-preserving keys (see
   Collation Rules); `entry_link` is the entry's `<entry id>`; `hw_xml_id` its main
   `<hw id>`; `keep_acc` the main `<hw>`'s flag. Full XML lives in `entry_body`.
@@ -996,12 +1156,13 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
   carried by list queries.
 - `sub_headwords`: `(id, headword, sort_headword, normalized_headword,
   normalized_plain_headword, collation_key BLOB, main_entry_id, link, hw_xml_id,
-  keep_acc, collation_key_dictionary BLOB)` — `main_entry_id` points at the
-  parent; `link` is the OWNING entry's XML ID (never an `E#H` compound);
-  `hw_xml_id` is the sub-`<hw id>`; `keep_acc` is the sub-headword's own flag.
+  keep_acc, collation_key_dictionary BLOB, canonical_headword)` — `main_entry_id`
+  points at the parent; `link` is the OWNING entry's XML ID (never an `E#H`
+  compound); `hw_xml_id` is the sub-`<hw id>`; `keep_acc` is the sub-headword's
+  own flag; `canonical_headword` follows the same display/canonical split.
 - `content_index`: `(id, entry_id, tag_type, searchable_text)`.
 - `schema_meta`: `(key, value)` — holds `schema_version` (`_SCHEMA_VERSION`,
-  currently 7; a version bump forces a full rebuild).
+  currently 9; a version bump forces a full rebuild).
 - FTS5 trigram tables: `headword_fts(word)` (rowid = `dictionary.id`),
   `sub_headword_fts(word)` (rowid = `sub_headwords.id`) — populated from
   `normalized_headword`; `content_fts_t`/`content_fts_ex` (rowid =
@@ -1056,15 +1217,17 @@ flags, then accent positions. Two alphabet tables live in `_ALPHABET_TOKENS`:
 - The SAME exclusion rules apply when building `content_index`. Translation index
   text is `normalize_jo(remove_accents(...))`; example index is
   `remove_accents(...)` only (no ё→е).
-- `normalized_headword = remove_accents(sort_headword).lower()` (n-stripped, so
-  homonym numerals are not searchable); `normalized_plain_headword =
-  remove_accents(headword).lower()` keeps them.
-- `sort_headword` = headword with embedded `<n>` removed
+- `normalized_headword = remove_accents(sort_headword).lower()` (n- and
+  omit-stripped, so homonym numerals are not searchable);
+  `normalized_plain_headword = remove_accents(canonical_headword).lower()` keeps
+  the `<n>`.
+- `sort_headword` = canonical headword with embedded `<n>` removed
   (`hw_text_excluding_n`), used for ordering and as the discriminated text; the
-  `headword` column keeps the full text. A `<sep />` child is encoded as
-  `SEP_SORT_SENTINEL` here only (see Collation Rules); the normalized columns and
-  the display headword never see the sentinel, because `_normalized_headword`
-  strips it before `remove_accents(...).lower()`.
+  `headword` column keeps the exact display text and `canonical_headword` the
+  canonical text. A `<sep />` child is encoded as `SEP_SORT_SENTINEL` here only
+  (see Collation Rules); the normalized columns and the display headword never
+  see the sentinel, because `_normalized_headword` strips it before
+  `remove_accents(...).lower()`.
 - `collation_key` and `collation_key_dictionary` are built in the same insert by
   `_collation_key` = `encode_order_key(*alphabet_sort_key(sort_headword, order),
   entry_id_sort_key(entry_link) or entry_id_sort_key(hw_xml_id))` for
@@ -1091,7 +1254,8 @@ Measured with `py -3` (Python 3.14): both launchers reach first paint in
   emoji-font span. Widget-level style beats `setFont`. Rendering is
   pixel-identical to the old whole-stack version. Never pin a whole mixed
   widget to the emoji family: the Latin/Cyrillic text then pays the fallback
-  instead. Measured on the nav Back button's first show (`⬅️` + "Назад"):
+  instead. Measured on a mixed glyph+text button (the nav-bar Back
+  button, `⬅️` + "Назад"):
   text in a `QPushButton` under `FONT_STACK` 233 ms, whole button in
   `EMOJI_FONT_STACK` 371 ms, glyph-only span in a child `QLabel` 1 ms (see
   Navigation Bar).
@@ -1130,8 +1294,10 @@ Measured with `py -3` (Python 3.14): both launchers reach first paint in
   (`markup_app/services/link_indexes.py`) builds compact (single-value-first)
   indexes for rows-by-entry, raw/normalized
   headword, raw/normalized link, and `hw_xml_id`, so `entry=`/`hw=` attribute
-  classification is a lookup instead of a scan over every headword row. They are
-  cleared by `invalidate()` together with the flags cache.
+  classification is a lookup instead of a scan over every headword row. Ambiguous
+  blocks resolve their entry id by a cached whitespace-normalized comparison with
+  `entry_body.xml` (one `SELECT` per candidate id, cached), never a full-corpus
+  scan. All caches are cleared by `invalidate()` together with the flags cache.
 - **Source reads trust their index:** `SourceBlocks.entry_block`
   (`markup_app/services/source_blocks.py`) uses the cached
   `by_headword` index directly instead of re-running `block_matches` over each

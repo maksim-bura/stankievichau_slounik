@@ -1,16 +1,24 @@
-from dictionary_app.utils.normalize_headword import resolve_headword
+from dictionary_app.utils.normalize_headword import resolve_headword, result_headword
 
 
 def all_ids_resolved(member_ids):
-    seen = set()
-    for ids in member_ids:
-        if not ids:
-            return False
-        for i in ids:
-            if i in seen:
-                return False
-            seen.add(i)
-    return True
+    if any(not ids for ids in member_ids):
+        return False
+    ordered = sorted(member_ids, key=len)
+
+    def assign(index, used):
+        if index == len(ordered):
+            return True
+        for i in ordered[index]:
+            if i in used:
+                continue
+            used.add(i)
+            if assign(index + 1, used):
+                return True
+            used.remove(i)
+        return False
+
+    return assign(0, set())
 
 
 class DuplicateResolver:
@@ -24,7 +32,10 @@ class DuplicateResolver:
     def filter(self, results):
         by_norm = {}
         for r in results:
-            by_norm.setdefault(resolve_headword(r[1], r[6] if len(r) > 6 else 0), []).append(r)
+            by_norm.setdefault(
+                resolve_headword(result_headword(r), r[6] if len(r) > 6 else 0),
+                [],
+            ).append(r)
 
         unresolved = []
         for rows in by_norm.values():
@@ -52,6 +63,9 @@ class DuplicateResolver:
             info = dict_rows.get(r[0])
             if info is not None and info[0] == r[1]:
                 ids = {i for i in (info[1], info[2]) if i}
+                for hw_id in sub_by_key.get((r[0], r[1], r[3]), ()):
+                    if hw_id:
+                        ids.add(hw_id)
             else:
                 ids = {i for i in (r[3],) if i}
                 for hw_id in sub_by_key.get((r[0], r[1], r[3]), ()):

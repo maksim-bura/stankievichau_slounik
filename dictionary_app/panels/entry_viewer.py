@@ -1,13 +1,18 @@
-from PySide6.QtWidgets import QWidget, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout
+from PySide6.QtWidgets import (
+    QWidget, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout,
+    QGridLayout
+)
 from PySide6.QtCore import Qt
 from dictionary_app.localization import strings
 from dictionary_app.theme.layout_constants import (
     BAR_HEIGHT, NAV_BUTTON_WIDTH, BUTTON_SIZE, BAR_CONTENTS_MARGINS, BAR_SPACING,
-    NAV_SPACER_MIN_WIDTH, NAV_SPACER_MAX_WIDTH, LAYOUT_MARGINS, LAYOUT_SPACING
+    NAV_SPACER_MIN_WIDTH, NAV_SPACER_MAX_WIDTH, NAV_RAIL_WIDTH, ICON_TEXT_MARGIN,
+    LAYOUT_MARGINS, LAYOUT_SPACING
 )
+from dictionary_app.utils.measure_scrollbars import overlay_right_inset
+from dictionary_app.utils.scroll_state import ScrollState
 from dictionary_app.widgets import IconButton, DictTextBrowser
 from dictionary_app.widgets.emoji_label import set_emoji_prefixed_text
-from dictionary_app.utils.scroll_state import ScrollState
 from dictionary_app.theme.styles import FLAT_BUTTON_STYLE
 from dictionary_app.utils.constants import CROSS_MARKER, BACK_ARROW, FORWARD_ARROW
 
@@ -131,25 +136,42 @@ class NavigationBar(QWidget):
 class EntryViewer:
     def __init__(self, main_window, open_entry_callback):
         self.container = QWidget()
-        layout = QVBoxLayout()
+        layout = QGridLayout()
         layout.setContentsMargins(*LAYOUT_MARGINS)
         layout.setSpacing(LAYOUT_SPACING)
 
         self.navigation_bar = NavigationBar(main_window, open_entry_callback)
-        layout.addWidget(self.navigation_bar)
+        layout.addWidget(self.navigation_bar, 0, 0, 1, 2)
 
         self.viewer = DictTextBrowser()
+        self.viewer.setViewportMargins(0, 0, NAV_RAIL_WIDTH, 0)
         self.viewer.setReadOnly(True)
         self.viewer.setOpenExternalLinks(False)
         self.viewer.setFocusPolicy(Qt.ClickFocus)
         self.viewer.anchorClicked.connect(main_window.on_link_clicked)
 
-        layout.addWidget(self.viewer)
-        self.container.setLayout(layout)
+        layout.addWidget(self.viewer, 1, 0, 1, 2)
+        layout.setColumnStretch(0, 1)
+        layout.setColumnStretch(1, 0)
+        layout.setColumnMinimumWidth(1, 0)
 
-        self.scroll_manager = ScrollState(self.viewer)
+        self.rail = QWidget()
+        self.rail.setFixedWidth(NAV_RAIL_WIDTH)
+        layout.addWidget(self.rail, 1, 0, alignment=Qt.AlignTop | Qt.AlignRight)
+
+        self.container.setLayout(layout)
+        self._overlay_layout = layout
+        self.viewer.verticalScrollBar().rangeChanged.connect(
+            self._update_rail_inset)
+
+        self.scroll_manager = ScrollState(
+            self.viewer, right_margin=ICON_TEXT_MARGIN)
         self.stored_html = None
         self._shown_html = None
+
+    def _update_rail_inset(self, *args):
+        inset = overlay_right_inset(self.container, self.viewer)
+        self._overlay_layout.setColumnMinimumWidth(1, inset)
 
     def get_widget(self):
         return self.container
@@ -170,7 +192,7 @@ class EntryViewer:
         if html == self._shown_html and not self.viewer.textCursor().hasSelection():
             return
         self._shown_html = html
-        self.viewer.setHtml(html)
+        self.viewer.setHtml(html, right_margin=ICON_TEXT_MARGIN)
 
     def refresh(self):
         if self.stored_html:

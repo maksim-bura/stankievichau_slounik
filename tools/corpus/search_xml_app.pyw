@@ -4,16 +4,21 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-TOOLS_DIR = Path(__file__).resolve().parent
-if str(TOOLS_DIR) not in sys.path:
-    sys.path.insert(0, str(TOOLS_DIR))
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
+for entry in (str(SCRIPT_DIR), str(PROJECT_ROOT)):
+    if entry not in sys.path:
+        sys.path.insert(0, entry)
 
 import search_xml
+from dictionary_app.theme.styles import COLOR_HIGHLIGHT_BG
 
 WINDOW_TITLE = 'Search XML'
 WINDOW_WIDTH = 1100
 WINDOW_HEIGHT = 650
 SNIPPET_WIDTH = 260
+DETAIL_HEIGHT = 4
+V_KEYCODE = 0x56
 COLUMNS = (
     ('headword', 'Headword', 190),
     ('file', 'File', 280),
@@ -38,6 +43,7 @@ def search_rows(query, use_regex, ignore_case):
     excluded = set(search_xml.DEFAULT_EXCLUDE)
     paths = [str(search_xml.DEFAULT_PATH)]
     rows = []
+    details = []
     files_with_matches = 0
     for path in search_xml.iter_files(paths, patterns, excluded):
         try:
@@ -55,14 +61,16 @@ def search_rows(query, use_regex, ignore_case):
         )
         display = relative_path(path)
         for index in sorted(found):
-            column = found[index][0][0] + 1
+            spans = found[index]
+            column = spans[0][0] + 1
             rows.append((
                 ', '.join(line_headwords.get(index, [])),
                 display,
                 index + 1,
                 search_xml.clip(lines[index], column - 1, SNIPPET_WIDTH),
             ))
-    return rows, files_with_matches
+            details.append((lines[index], spans))
+    return rows, details, files_with_matches
 
 
 class SearchWindow:
@@ -83,6 +91,7 @@ class SearchWindow:
         self.entry = ttk.Entry(top, textvariable=self.query)
         self.entry.pack(side='left', fill='x', expand=True, padx=(6, 6))
         self.entry.bind('<Return>', self.run_search)
+        self.entry.bind('<Control-KeyPress>', self._on_ctrl_key)
         ttk.Button(
             top, text='Search', command=self.run_search,
         ).pack(side='left')
@@ -116,6 +125,31 @@ class SearchWindow:
         horizontal.grid(row=1, column=0, sticky='ew')
         table.rowconfigure(0, weight=1)
         table.columnconfigure(0, weight=1)
+        self.details = {}
+        self.tree.bind('<<TreeviewSelect>>', self._on_select)
+
+        detail = ttk.Frame(root, padding=(8, 0, 8, 4))
+        detail.pack(fill='x')
+        self.detail = tk.Text(
+            detail, height=DETAIL_HEIGHT, wrap='none',
+            state='disabled', borderwidth=1, relief='solid',
+        )
+        self.detail.tag_configure('match', background=COLOR_HIGHLIGHT_BG)
+        detail_vertical = ttk.Scrollbar(
+            detail, orient='vertical', command=self.detail.yview,
+        )
+        detail_horizontal = ttk.Scrollbar(
+            detail, orient='horizontal', command=self.detail.xview,
+        )
+        self.detail.configure(
+            yscrollcommand=detail_vertical.set,
+            xscrollcommand=detail_horizontal.set,
+        )
+        self.detail.grid(row=0, column=0, sticky='nsew')
+        detail_vertical.grid(row=0, column=1, sticky='ns')
+        detail_horizontal.grid(row=1, column=0, sticky='ew')
+        detail.rowconfigure(0, weight=1)
+        detail.columnconfigure(0, weight=1)
 
         ttk.Label(
             root, textvariable=self.status, padding=(8, 0, 8, 8),
@@ -128,18 +162,68 @@ class SearchWindow:
             self.status.set('Type a query first.')
             return
         try:
-            rows, file_count = search_rows(
+            rows, details, file_count = search_rows(
                 query, self.use_regex.get(), self.ignore_case.get(),
             )
         except re.error as exc:
             self.status.set('Invalid regular expression: %s' % exc)
             return
         self.tree.delete(*self.tree.get_children())
-        for row in rows:
-            self.tree.insert('', 'end', values=row)
+        self.details.clear()
+        for row, detail in zip(rows, details):
+            item = self.tree.insert('', 'end', values=row)
+            self.details[item] = detail
+        if rows:
+            self.tree.selection_set(self.tree.get_children()[0])
+            self._on_select()
+        else:
+            self._clear_detail()
         self.status.set(
             '%d match(es) in %d file(s)' % (len(rows), file_count),
         )
+
+    def _on_ctrl_key(self, event):
+        if event.keycode == V_KEYCODE or event.keysym.lower() == 'v':
+            self._paste_clipboard()
+            return 'break'
+        return None
+
+    def _paste_clipboard(self):
+        try:
+            text = self.root.clipboard_get()
+        except tk.TclError:
+            return
+        if self.entry.selection_present():
+            start = self.entry.index('sel.first')
+            self.entry.delete('sel.first', 'sel.last')
+            self.entry.insert(start, text)
+        else:
+            self.entry.insert('insert', text)
+
+    def _on_select(self, _event=None):
+        selection = self.tree.selection()
+        if not selection:
+            self._clear_detail()
+            return
+        line, spans = self.details.get(selection[0], ('', []))
+        self._show_detail(line, spans)
+
+    def _show_detail(self, line, spans):
+        self.detail.configure(state='normal')
+        self.detail.delete('1.0', 'end')
+        self.detail.insert('1.0', line)
+        for start, end in spans:
+            self.detail.tag_add(
+                'match', '1.0+%dc' % start, '1.0+%dc' % end,
+            )
+        self.detail.configure(state='disabled')
+        if spans:
+            self.detail.see('1.0+%dc' % spans[0][0])
+
+    def _clear_detail(self):
+        self.detail.configure(state='normal')
+        self.detail.delete('1.0', 'end')
+        self.detail.configure(state='disabled')
 
 
 def main():

@@ -7,7 +7,7 @@ from dictionary_app.format.highlight_formatter import (
 )
 from dictionary_app.utils.constants import SEP_SORT_SENTINEL
 from dictionary_app.utils.extract_content_text import (
-    content_text, hw_text_excluding_n, is_excluded_child
+    canonical_text, content_text, hw_text_excluding_n, is_excluded_child
 )
 from dictionary_app.utils.normalize_headword import normalize_jo_to_je
 from dictionary_app.utils.remove_accents import remove_accents
@@ -47,7 +47,18 @@ class PreviewBuilder:
                 if not self._has_matched_t_ancestor(el, parent_map, matched_ids)
             ]
             matched_ids = {id(el) for el in matched}
+
             absorbed = set()
+            for el in matched:
+                first_t = self._span_first_t(el, parent_map)
+                if (first_t is not None and first_t is not el
+                        and id(first_t) in matched_ids
+                        and self._has_ex_dash_before(el, parent_map)):
+                    absorbed.add(id(first_t))
+            if absorbed:
+                matched = [el for el in matched if id(el) not in absorbed]
+                matched_ids = {id(el) for el in matched}
+
             for el in matched:
                 parent = parent_map.get(el)
                 if parent is None:
@@ -66,29 +77,29 @@ class PreviewBuilder:
             matched = [el for el in matched if id(el) not in absorbed]
             matched_ids = {id(el) for el in matched}
 
-            embedded_groups, embedded_by_sense = self._group_embedded_t_matches(
+            embedded_groups, groups = self._group_embedded_t_matches(
                 matched, parent_map)
             if embedded_groups:
                 consumed_groups = set()
                 skipped_main_t = set()
-                for group in embedded_by_sense.values():
-                    main_t = group['sense'].find('t')
-                    if main_t is not None:
-                        skipped_main_t.add(id(main_t))
+                for group in groups:
+                    first_element = group['elements'][0]
+                    first_t = self._span_first_t(first_element, parent_map)
+                    if (first_t is not None
+                            and not self._is_ancestor(
+                                first_t, first_element, parent_map)):
+                        skipped_main_t.add(id(first_t))
                 embedded_previews = []
                 prev_element = None
                 for element in matched:
                     group = embedded_groups.get(id(element))
                     if group is not None:
-                        group_key = (
-                            id(group['sense']) if group['sense'] is not None
-                            else id(group['ex'])
-                        )
+                        group_key = group['key']
                         if group_key in consumed_groups:
                             continue
                         consumed_groups.add(group_key)
-                        if group['sense'] is not None:
-                            emitted_sense_ids.add(id(group['sense']))
+                        if group['kind'] == 'sense':
+                            emitted_sense_ids.add(id(group['container']))
                         paragraph_break = self._has_br_between(
                             prev_element, element, order, order_pos)
                         preview = self._build_embedded_t_preview(
@@ -128,14 +139,16 @@ class PreviewBuilder:
             paragraph_break = self._has_br_between(
                 prev_element, element, order, order_pos)
 
-            preview_hw, preview_sort, preview_hw_id = self._preview_hw_fields(
-                element, parent_map, root, headword, keep_acc)
-
             sense_num, sense_id = self._sense_number_for(element, parent_map)
             suppress = sense_id is not None and sense_id in emitted_sense_ids
+
+            protect_anchors = tag != 'ex'
+            preview_hw, preview_sort, preview_hw_id = self._preview_hw_fields(
+                element, parent_map, root, headword, keep_acc)
             preview_html = self._build_preview_html(
                 element, tag, pattern, parent_map,
-                add_sense_num=not suppress, matched_ids=matched_ids)
+                add_sense_num=not suppress, matched_ids=matched_ids,
+                protect_anchors=protect_anchors)
             if not suppress and sense_num:
                 emitted_sense_ids.add(sense_id)
             previews.append({
@@ -174,47 +187,44 @@ class PreviewBuilder:
 
     def _group_embedded_t_matches(self, matched, parent_map):
         by_element = {}
-        by_sense = {}
-        by_ex = {}
+        groups = {}
         for element in matched:
             parent = parent_map.get(element)
             if parent is None or parent.tag != 'ex':
                 continue
-            current = parent
-            sense = None
-            while current is not None:
-                if current.tag == 'sense':
-                    sense = current
-                    break
-                current = parent_map.get(current)
-            if sense is not None:
-                group = by_sense.get(id(sense))
-                if group is None:
-                    group = {'sense': sense, 'ex': None, 'elements': []}
-                    by_sense[id(sense)] = group
-            else:
-                group = by_ex.get(id(parent))
-                if group is None:
-                    group = {'sense': None, 'ex': parent, 'elements': []}
-                    by_ex[id(parent)] = group
+            kind, container = self._span_container(element, parent_map)
+            key = id(container) if container is not None else id(parent)
+            group = groups.get(key)
+            if group is None:
+                group = {'kind': kind, 'container': container, 'key': key,
+                         'elements': []}
+                groups[key] = group
             group['elements'].append(element)
             by_element[id(element)] = group
-        return by_element, by_sense
+        return by_element, list(groups.values())
 
     def _build_embedded_t_preview(self, group, pattern, parent_map, root,
                                   headword, keep_acc=0):
-        sense = group['sense']
+        kind = group['kind']
+        container = group['container']
         elements = group['elements']
 
         parts = []
-        if sense is not None:
-            parts.append(self._sense_number_html(sense))
-            main_t = sense.find('t')
-            if main_t is not None:
-                parts.append(_PREVIEW_SPAN.format(
-                    cls='t',
-                    html=self._element_preview_content(main_t, 't', pattern)))
-                parts.append(main_t.tail or ' ')
+        if kind == 'sense':
+            parts.append(self._sense_number_html(container))
+
+        leading_t = None
+        if container is not None:
+            candidate = self._span_first_t(elements[0], parent_map)
+            if (candidate is not None
+                    and not self._is_ancestor(
+                        candidate, elements[0], parent_map)):
+                leading_t = candidate
+        if leading_t is not None:
+            parts.append(_PREVIEW_SPAN.format(
+                cls='t',
+                html=self._element_preview_content(leading_t, 't', pattern)))
+            parts.append(leading_t.tail or ' ')
 
         seen_ex = set()
         sep = ''
@@ -234,7 +244,7 @@ class PreviewBuilder:
         first = elements[0]
         preview_hw, preview_sort, preview_hw_id = self._preview_hw_fields(
             first, parent_map, root, headword, keep_acc)
-        if sense is not None:
+        if leading_t is not None:
             preview_html = _PREVIEW_SPAN.format(cls='t', html=preview_html)
         return {
             'headword': preview_hw,
@@ -269,9 +279,10 @@ class PreviewBuilder:
 
     def _build_preview_html(self, element, tag, pattern, parent_map,
                             add_sense_num=True, matched_ids=None,
-                            include_children=None):
+                            include_children=None, protect_anchors=True):
         highlighted = self._element_preview_content(
-            element, tag, pattern, include_children)
+            element, tag, pattern, include_children,
+            protect_anchors=protect_anchors)
         if tag in ('t', 'ex'):
             highlighted = self._add_sibling_context(
                 highlighted, element, pattern, parent_map, tag,
@@ -279,7 +290,8 @@ class PreviewBuilder:
         return _PREVIEW_SPAN.format(
             cls=_PREVIEW_CLASS_BY_TAG[tag], html=highlighted)
 
-    def _element_preview_content(self, element, tag, pattern, include_children=None):
+    def _element_preview_content(self, element, tag, pattern, include_children=None,
+                                 protect_anchors=True):
         segments = []
         excluded_fragments = []
         layout = []
@@ -310,6 +322,7 @@ class PreviewBuilder:
             ''.join(html_parts), pattern,
             normalize=(tag == 't'),
             exclude_classes=[EXCLUDED_HIGHLIGHT_CLASS],
+            protect_anchors=protect_anchors,
         )
 
     def _add_sibling_context(self, highlighted, element, pattern, parent_map,
@@ -329,17 +342,14 @@ class PreviewBuilder:
                         ex_fmt = process_element(prev_sib, None)
                         context = _PREVIEW_SPAN.format(
                             cls='g', html=ex_fmt) + '—'
-                        j = idx - 2
-                        while j >= 0 and siblings[j].tag == 'ex':
-                            j -= 1
-                        if j >= 0 and siblings[j].tag == 't':
-                            if not (matched_ids and id(siblings[j]) in matched_ids):
-                                prev_t = siblings[j]
-                                prev_t_fmt = self._element_preview_content(
-                                    prev_t, 't', pattern)
-                                context = (_PREVIEW_SPAN.format(
-                                    cls='t', html=prev_t_fmt)
-                                    + (prev_t.tail or '') + context)
+                        leading_t = self._leading_translation(
+                            element, parent_map, matched_ids)
+                        if leading_t is not None:
+                            prev_t_fmt = self._element_preview_content(
+                                leading_t, 't', pattern)
+                            context = (_PREVIEW_SPAN.format(
+                                cls='t', html=prev_t_fmt)
+                                + (leading_t.tail or '') + context)
                         highlighted = context + highlighted
 
                 sep = element.tail or ''
@@ -372,6 +382,67 @@ class PreviewBuilder:
                         cls='t', html='—' + t_fmt)
         return highlighted
 
+    def _leading_translation(self, element, parent_map, matched_ids):
+        candidate = self._span_first_t(element, parent_map)
+        if candidate is None or candidate is element:
+            return None
+        if matched_ids and id(candidate) in matched_ids:
+            return None
+        return candidate
+
+    @staticmethod
+    def _has_ex_dash_before(element, parent_map):
+        parent = parent_map.get(element)
+        if parent is None:
+            return False
+        siblings = list(parent)
+        try:
+            idx = siblings.index(element)
+        except ValueError:
+            return False
+        if idx == 0:
+            return False
+        prev = siblings[idx - 1]
+        return prev.tag == 'ex' and bool(prev.tail) and '—' in prev.tail
+
+    @staticmethod
+    def _span_container(element, parent_map):
+        current = parent_map.get(element)
+        while current is not None:
+            if current.tag in ('sense', 'd', 'entry'):
+                return current.tag, current
+            current = parent_map.get(current)
+        return 'entry', None
+
+    def _span_first_t(self, element, parent_map):
+        kind, container = self._span_container(element, parent_map)
+        if container is None:
+            return None
+        if kind == 'sense':
+            return self._sense_first_t(container)
+        return container.find('t')
+
+    @staticmethod
+    def _is_ancestor(ancestor, element, parent_map):
+        current = parent_map.get(element)
+        while current is not None:
+            if current is ancestor:
+                return True
+            current = parent_map.get(current)
+        return False
+
+    @staticmethod
+    def _sense_first_t(sense):
+        children = list(sense)
+        number = sense.find('n')
+        if number is None:
+            number = sense.find('b')
+        start = children.index(number) + 1 if number is not None else 0
+        for child in children[start:]:
+            if child.tag == 't':
+                return child
+        return None
+
     def _enclosing_sense(self, element, parent_map):
         current = element
         while current in parent_map:
@@ -391,7 +462,7 @@ class PreviewBuilder:
                 for child in current:
                     if child.tag != 'hw' or child.get(ATTR_EXCL) is not None:
                         continue
-                    text = ''.join(child.itertext()).strip()
+                    text = canonical_text(child).strip()
                     if not text:
                         continue
                     if hw_id is None:
@@ -410,7 +481,7 @@ class PreviewBuilder:
         for h in root.findall('.//hw'):
             if h.get(ATTR_EXCL) is not None:
                 continue
-            text = ''.join(h.itertext()).strip()
+            text = canonical_text(h).strip()
             if not text:
                 continue
             hw_sense = self._enclosing_sense(h, parent_map)

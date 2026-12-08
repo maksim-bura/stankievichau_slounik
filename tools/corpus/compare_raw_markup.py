@@ -6,7 +6,7 @@ import xml.etree.ElementTree as ElementTree
 from collections import Counter
 from pathlib import Path
 
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
+PROJECT_ROOT = Path(__file__).resolve().parent.parent.parent
 DICTIONARY_DIR = PROJECT_ROOT / 'dictionary_app' / 'data' / 'dictionary'
 RAW_DIR = PROJECT_ROOT / 'markup_app' / 'data' / 'dictionary_raw'
 XML_SUFFIX = '.xml'

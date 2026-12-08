@@ -2,12 +2,12 @@ import sqlite3
 import xml.etree.ElementTree as ElementTree
 from collections import OrderedDict
 
-from dictionary_app.utils.normalize_headword import normalize_jo_to_je
+from dictionary_app.utils.normalize_headword import normalize_jo_to_je, result_headword
 from dictionary_app.utils.remove_accents import remove_accents
-from dictionary_app.utils.extract_content_text import index_text
+from dictionary_app.utils.extract_content_text import canonical_text, index_text
 from dictionary_app.utils.compile_search_regex import compile_search_regex
 from dictionary_app.utils.sort_keys import SORT_ORDER_DICTIONARY, SORT_ORDER_STANDARD
-from dictionary_app.utils.xml_schema import ATTR_KEEP_ACC
+from dictionary_app.utils.xml_schema import ATTR_EXCL, ATTR_KEEP_ACC
 from dictionary_app.format.entry_previews import PreviewBuilder
 from dictionary_app.format.highlight_formatter import HighlightFormatter
 
@@ -17,7 +17,7 @@ _PREVIEW_CACHE_MAX_SIZE = 2048
 _HEADWORD_CACHE_MAX_SIZE = 256
 _TRIGRAM_MIN_SPAN = 3
 
-_EMPTY_ENTRY_ROW = (None, None, None, None, None, None, None)
+_EMPTY_ENTRY_ROW = (None, None, None, None, None, None, None, None)
 
 _ENTRY_SELECT_SQL = (
     "SELECT dictionary.id, dictionary.headword, entry_body.xml, "
@@ -25,10 +25,18 @@ _ENTRY_SELECT_SQL = (
     "FROM dictionary LEFT JOIN entry_body ON entry_body.id = dictionary.id "
 )
 
-_SUB_MATCH_SELECT_SQL = (
+_ENTRY_CANONICAL_SQL = (
     "SELECT dictionary.id, dictionary.headword, entry_body.xml, "
     "dictionary.entry_link, dictionary.source_file, dictionary.keep_acc, "
-    "sub_headwords.headword, sub_headwords.keep_acc "
+    "dictionary.canonical_headword "
+    "FROM dictionary LEFT JOIN entry_body ON entry_body.id = dictionary.id "
+)
+
+_SUB_MATCH_CANONICAL_SQL = (
+    "SELECT dictionary.id, dictionary.headword, entry_body.xml, "
+    "dictionary.entry_link, dictionary.source_file, dictionary.keep_acc, "
+    "sub_headwords.headword, sub_headwords.keep_acc, "
+    "sub_headwords.canonical_headword, dictionary.canonical_headword "
     "FROM sub_headwords "
     "JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id "
     "LEFT JOIN entry_body ON entry_body.id = dictionary.id "
@@ -37,7 +45,7 @@ _SUB_MATCH_SELECT_SQL = (
 _DICTIONARY_HEADWORD_SQL = (
     "SELECT id, headword, NULL AS full_entry, entry_link, source_file, "
     "sort_headword, normalized_headword, keep_acc, hw_xml_id, collation_key, "
-    "collation_key_dictionary "
+    "collation_key_dictionary, canonical_headword "
     "FROM dictionary "
 )
 
@@ -46,7 +54,7 @@ _SUB_HEADWORD_SQL = (
     "COALESCE(sub_headwords.link, dictionary.entry_link), dictionary.source_file, "
     "sub_headwords.sort_headword, sub_headwords.normalized_headword, "
     "sub_headwords.keep_acc, sub_headwords.hw_xml_id, sub_headwords.collation_key, "
-    "sub_headwords.collation_key_dictionary "
+    "sub_headwords.collation_key_dictionary, sub_headwords.canonical_headword "
     "FROM sub_headwords "
     "JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id "
 )
@@ -57,10 +65,10 @@ _HEADWORD_ROWS_SQL = (
 )
 
 _ENTRY_ROWS_SQL = (
-    _ENTRY_SELECT_SQL + "WHERE dictionary.id IN ({placeholders}) UNION "
+    _ENTRY_CANONICAL_SQL + "WHERE dictionary.id IN ({placeholders}) UNION "
     "SELECT dictionary.id, sub_headwords.headword, entry_body.xml, "
     "COALESCE(sub_headwords.link, dictionary.entry_link), dictionary.source_file, "
-    "sub_headwords.keep_acc "
+    "sub_headwords.keep_acc, sub_headwords.canonical_headword "
     "FROM sub_headwords "
     "JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id "
     "LEFT JOIN entry_body ON entry_body.id = dictionary.id "
@@ -115,17 +123,42 @@ class SearchEngine:
         element = root.find('.//hw') if root is not None else None
         if element is None:
             return ""
-        return ''.join(element.itertext()).strip()
+        return canonical_text(element).strip()
 
     def get_main_headword_display(self, entry_id, xml_string=None):
         root = self.get_parsed_entry(entry_id, xml_string)
         element = root.find('.//hw') if root is not None else None
         if element is None:
             return ""
-        text = ''.join(element.itertext()).strip()
+        text = canonical_text(element).strip()
         if element.get(ATTR_KEEP_ACC) is not None:
             return text
         return remove_accents(text)
+
+    def get_duplicate_main_headword(self, entry_id, xml_string=None):
+        root = self.get_parsed_entry(entry_id, xml_string)
+        if root is None:
+            return None
+        headwords = [
+            element for element in root.iter('hw')
+            if element.get(ATTR_EXCL) is None
+        ]
+        if len(headwords) < 2:
+            return None
+        main_text = canonical_text(headwords[0]).strip()
+        if not main_text:
+            return None
+        main_key = remove_accents(main_text)
+        for element in headwords[1:]:
+            text = canonical_text(element).strip()
+            if not text:
+                continue
+            if element.get(ATTR_KEEP_ACC) is not None:
+                if text == main_text:
+                    return main_text
+            elif remove_accents(text) == main_key:
+                return main_text
+        return None
 
     def search(self, text, search_in_headwords=True, search_in_translations=False, search_in_examples=False,
                sort_order=SORT_ORDER_STANDARD):
@@ -169,7 +202,7 @@ class SearchEngine:
                     _SUB_HEADWORD_SQL + f"WHERE sub_headwords.id IN ({placeholders})",
                     sub_ids)
                 rows.extend(cursor.fetchall())
-            unique = [r for r in rows if pattern.search(r[1])]
+            unique = [r for r in rows if pattern.search(r[11])]
             return [self._row_result(r) for r in self._sorted(unique, sort_order)]
 
         sql_pattern = self._like_pattern(clean_text.lower(), collapse_spaces=True)
@@ -180,7 +213,7 @@ class SearchEngine:
         ), (sql_pattern, sql_pattern))
         unique = cursor.fetchall()
 
-        unique = [r for r in unique if pattern.search(r[1])]
+        unique = [r for r in unique if pattern.search(r[11])]
         return [self._row_result(r) for r in self._sorted(unique, sort_order)]
 
     @staticmethod
@@ -191,7 +224,7 @@ class SearchEngine:
 
     @staticmethod
     def _row_result(r):
-        return (r[0], r[1], r[2], r[3], r[4], None, r[7])
+        return (r[0], r[1], r[2], r[3], r[4], None, r[7], r[11])
 
     def _candidate_headword_ids(self, clean_text):
         span = self._alphanumeric_span(clean_text)
@@ -237,7 +270,10 @@ class SearchEngine:
         conn = self._get_connection()
         cursor = conn.cursor()
         cursor.execute(_ENTRY_ROWS_SQL.format(placeholders=placeholders), params)
-        unique = cursor.fetchall()
+        unique = [
+            (r[0], r[1], r[2], r[3], r[4], None, r[5], r[6])
+            for r in cursor.fetchall()
+        ]
         self._annotate_content_matches(unique, tag_type, pattern)
         return [r for r in unique if r[5]]
 
@@ -302,7 +338,8 @@ class SearchEngine:
         results[:] = deduped
         for i, result in enumerate(results):
             entry_id, headword, full_entry = result[:3]
-            keep_acc = result[5]
+            headword = result_headword(result)
+            keep_acc = result[6]
             if entry_id not in previews_by_entry:
                 cache_key = (entry_id, headword, keep_acc, tag, pattern.pattern)
                 cached = self._preview_cache.get(cache_key)
@@ -316,7 +353,7 @@ class SearchEngine:
                     while len(self._preview_cache) > _PREVIEW_CACHE_MAX_SIZE:
                         self._preview_cache.popitem(last=False)
                     previews_by_entry[entry_id] = previews
-            results[i] = result[:5] + (previews_by_entry[entry_id], result[5])
+            results[i] = result[:5] + (previews_by_entry[entry_id],) + tuple(result[6:])
 
     def apply_highlight(self, formatted_html, pattern, normalize=True, exclude_classes=None):
         return self._highlight_formatter.apply_highlight(
@@ -327,33 +364,34 @@ class SearchEngine:
     def _get_entry_row(self, where_clause, param):
         cursor = self._get_connection().cursor()
         cursor.execute(
-            _ENTRY_SELECT_SQL + "WHERE " + where_clause,
+            _ENTRY_CANONICAL_SQL + "WHERE " + where_clause,
             (param,),
         )
         result = cursor.fetchone()
         if not result:
             return _EMPTY_ENTRY_ROW
-        return (result[0], result[1], result[2], result[3], result[4], None, result[5])
+        return (result[0], result[1], result[2], result[3], result[4], None, result[5], result[6])
 
     def _get_exact_headword(self, headword):
         cursor = self._get_connection().cursor()
         rows = []
         cursor.execute(
-            _ENTRY_SELECT_SQL + "WHERE dictionary.headword = ?",
+            _ENTRY_CANONICAL_SQL + "WHERE dictionary.canonical_headword = ?",
             (headword,),
         )
         for row in cursor.fetchall():
-            rows.append((row[0], row[1], row[2], row[3], row[4], None, row[5]))
+            rows.append((row[0], row[1], row[2], row[3], row[4], None, row[5], row[6]))
         cursor.execute(
             "SELECT dictionary.id, sub_headwords.headword, entry_body.xml, "
-            "sub_headwords.link, dictionary.source_file, sub_headwords.keep_acc "
+            "sub_headwords.link, dictionary.source_file, sub_headwords.keep_acc, "
+            "sub_headwords.canonical_headword "
             "FROM sub_headwords JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id "
             "LEFT JOIN entry_body ON entry_body.id = dictionary.id "
-            "WHERE sub_headwords.headword = ?",
+            "WHERE sub_headwords.canonical_headword = ?",
             (headword,),
         )
         for row in cursor.fetchall():
-            rows.append((row[0], row[1], row[2], row[3], row[4], None, row[5]))
+            rows.append((row[0], row[1], row[2], row[3], row[4], None, row[5], row[6]))
         if len(rows) == 1:
             return rows[0]
         return None
@@ -384,31 +422,34 @@ class SearchEngine:
 
         for where_clause in ("dictionary.normalized_headword = ?", "dictionary.normalized_plain_headword = ?"):
             cursor.execute(
-                _ENTRY_SELECT_SQL + "WHERE " + where_clause,
+                _ENTRY_CANONICAL_SQL + "WHERE " + where_clause,
                 (search_lower,),
             )
             for row in cursor.fetchall():
-                matches.setdefault(
-                    (row[0], row[1]),
-                    (row[0], row[1], row[2], row[3], row[4], None, row[5]),
-                )
+                packed = (row[0], row[1], row[2], row[3], row[4], None, row[5], row[6])
+                matches.setdefault((row[0], row[1]), (packed, row[6]))
 
         for where_clause, pack_plain in (
                 ("sub_headwords.normalized_headword = ?", False),
                 ("sub_headwords.normalized_plain_headword = ?", True)):
             cursor.execute(
-                _SUB_MATCH_SELECT_SQL + "WHERE " + where_clause,
+                _SUB_MATCH_CANONICAL_SQL + "WHERE " + where_clause,
                 (search_lower,),
             )
             for row in cursor.fetchall():
-                entry_id, main_headword, full_entry, entry_link, source_file, main_keep_acc, sub_headword, sub_keep_acc = row
+                (entry_id, main_headword, full_entry, entry_link, source_file,
+                 main_keep_acc, sub_headword, sub_keep_acc,
+                 sub_canonical, main_canonical) = row
                 if pack_plain:
-                    packed = (entry_id, sub_headword, full_entry, entry_link, source_file, None, sub_keep_acc)
+                    packed = (entry_id, sub_headword, full_entry, entry_link, source_file, None, sub_keep_acc, sub_canonical)
                 else:
-                    packed = (entry_id, main_headword, full_entry, entry_link, source_file, None, main_keep_acc)
-                matches.setdefault((entry_id, sub_headword), packed)
+                    packed = (entry_id, main_headword, full_entry, entry_link, source_file, None, main_keep_acc, main_canonical)
+                matches.setdefault((entry_id, sub_headword), (packed, sub_canonical))
 
-        filtered = [row for (_, matched), row in matches.items() if remove_accents(matched) == exact]
+        filtered = [
+            packed for (packed, canonical) in matches.values()
+            if remove_accents(canonical) == exact
+        ]
         if len(filtered) == 1:
             return self._remember_headword(cache_key, filtered[0])
         return self._remember_headword(cache_key, _EMPTY_ENTRY_ROW)
@@ -420,7 +461,8 @@ class SearchEngine:
         cursor = self._get_connection().cursor()
         cursor.execute("""
             SELECT dictionary.id, sub_headwords.headword, entry_body.xml,
-                   sub_headwords.link, dictionary.source_file, sub_headwords.keep_acc
+                   sub_headwords.link, dictionary.source_file, sub_headwords.keep_acc,
+                   sub_headwords.canonical_headword
             FROM sub_headwords
             JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id
             LEFT JOIN entry_body ON entry_body.id = dictionary.id
@@ -428,7 +470,7 @@ class SearchEngine:
         """, (entry_link,))
         result = cursor.fetchone()
         if result:
-            return (result[0], result[1], result[2], result[3], result[4], None, result[5])
+            return (result[0], result[1], result[2], result[3], result[4], None, result[5], result[6])
         return _EMPTY_ENTRY_ROW
 
     def get_entry_by_xml_id(self, xml_id):
@@ -440,7 +482,8 @@ class SearchEngine:
         cursor = self._get_connection().cursor()
         cursor.execute("""
             SELECT dictionary.id, sub_headwords.headword, entry_body.xml,
-                   dictionary.entry_link, dictionary.source_file, sub_headwords.keep_acc
+                   dictionary.entry_link, dictionary.source_file, sub_headwords.keep_acc,
+                   sub_headwords.canonical_headword
             FROM sub_headwords
             JOIN dictionary ON sub_headwords.main_entry_id = dictionary.id
             LEFT JOIN entry_body ON entry_body.id = dictionary.id
@@ -448,7 +491,7 @@ class SearchEngine:
         """, (xml_id,))
         result = cursor.fetchone()
         if result:
-            return (result[0], result[1], result[2], result[3], result[4], None, result[5])
+            return (result[0], result[1], result[2], result[3], result[4], None, result[5], result[6])
         return _EMPTY_ENTRY_ROW
 
     def get_entry_sub_headword(self, entry_row_id, target):
@@ -457,18 +500,19 @@ class SearchEngine:
         target_exact = remove_accents(target)
         cursor = self._get_connection().cursor()
         cursor.execute(
-            "SELECT headword, hw_xml_id, keep_acc FROM sub_headwords WHERE main_entry_id = ?",
+            "SELECT headword, hw_xml_id, keep_acc, canonical_headword "
+            "FROM sub_headwords WHERE main_entry_id = ?",
             (entry_row_id,),
         )
         exact_matches = []
-        for headword, hw_xml_id, keep_acc in cursor.fetchall():
+        for headword, hw_xml_id, keep_acc, canonical in cursor.fetchall():
             if hw_xml_id and hw_xml_id == target:
-                return headword, hw_xml_id
-            if headword == target:
-                return headword, hw_xml_id or headword
-            if remove_accents(headword) == target_exact:
-                anchor = hw_xml_id or (headword if keep_acc else remove_accents(headword))
-                exact_matches.append((headword, anchor))
+                return canonical, hw_xml_id
+            if canonical == target:
+                return canonical, hw_xml_id or (canonical if keep_acc else remove_accents(canonical))
+            if remove_accents(canonical) == target_exact:
+                anchor = hw_xml_id or (canonical if keep_acc else remove_accents(canonical))
+                exact_matches.append((canonical, anchor))
         if len(exact_matches) == 1:
             return exact_matches[0]
         return None, None
@@ -498,4 +542,4 @@ class SearchEngine:
         full_entry = self.get_full_entry(result[0])
         if full_entry is None:
             return None
-        return (result[0], result[1], full_entry, result[3], result[4], result[5], result[6])
+        return (result[0], result[1], full_entry, result[3], result[4], result[5], result[6]) + tuple(result[7:])

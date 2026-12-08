@@ -1,7 +1,7 @@
 import xml.etree.ElementTree as ElementTree
 
 from PySide6.QtWidgets import (
-    QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QTabWidget, QPushButton, QGridLayout
+    QWidget, QVBoxLayout, QHBoxLayout, QTextEdit, QTabWidget, QPushButton, QGridLayout, QMenu
 )
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QTextCursor, QTextCharFormat
@@ -9,11 +9,13 @@ from PySide6.QtGui import QTextCursor, QTextCharFormat
 from dictionary_app.format.format_entry import format_entry
 from dictionary_app.widgets.dict_text_browser import install_no_blue_focus_style
 from dictionary_app.theme.styles import ENTRY_STYLESHEET
-from dictionary_app.theme.layout_constants import LAYOUT_MARGINS, LAYOUT_SPACING, BUTTON_SIZE
+from dictionary_app.theme.layout_constants import (
+    LAYOUT_MARGINS, LAYOUT_SPACING, BUTTON_SIZE, ICON_TEXT_MARGIN
+)
 from markup_app.theme.layout_constants import (
     EDITOR_TOOLBAR_MARGINS, EDITOR_TOOLBAR_SPACING, EDITOR_TOOLBAR_GAP
 )
-from markup_app.theme.styles import ENTRY_CHECKED_TOGGLE_STYLE
+from markup_app.theme.styles import ENTRY_CHECKED_TOGGLE_STYLE, TAG_BUTTON_STYLE
 from markup_app.utils.constants import (
     COMBINING_ACCENTS, DOTTED_CIRCLE, FLOPPY_MARKER
 )
@@ -22,8 +24,9 @@ from markup_app.panels.tag_button import TagButton, UniformTabBar
 from markup_app.panels.xml_text_edit import XmlTextEdit, strip_link_markers
 from markup_app.services.find_digraph_spans import find_digraph_spans
 from dictionary_app.utils.normalize_headword import resolve_headword
+from dictionary_app.utils.justify_document import justify_document
 from dictionary_app.utils.measure_scrollbars import overlay_right_inset
-from dictionary_app.utils.constants import CHECK_BLANK
+from dictionary_app.utils.constants import CHECK_BLANK, EXPANDED_TRIANGLE_GLYPH
 
 
 TAG_BUTTON_GROUPS = [
@@ -32,9 +35,20 @@ TAG_BUTTON_GROUPS = [
     ['p', 'i', 'b'],
 ]
 
+TAG_DROPDOWN_TAGS = ['omit', 'entry']
+
 SELF_CLOSING_TAGS = ('br', 'sep')
 
 _AUTHOR_TAB_INDEX = 1
+
+
+def _pin_text_to_icon_strip(edit):
+    document = edit.document()
+    frame_format = document.rootFrame().frameFormat()
+    if frame_format.rightMargin() == ICON_TEXT_MARGIN:
+        return
+    frame_format.setRightMargin(ICON_TEXT_MARGIN)
+    document.rootFrame().setFrameFormat(frame_format)
 
 
 class EditorPane(QWidget):
@@ -86,8 +100,11 @@ class EditorPane(QWidget):
         self.save_button.setStyleSheet(ENTRY_CHECKED_TOGGLE_STYLE)
         self.save_button.hide()
 
+        self._text_edit.setViewportMargins(0, 0, BUTTON_SIZE.width(), 0)
+        self._author_edit.setViewportMargins(0, 0, BUTTON_SIZE.width(), 0)
+
         overlay = QWidget()
-        overlay_layout = QHBoxLayout()
+        overlay_layout = QVBoxLayout()
         overlay_layout.setContentsMargins(0, 0, 0, 0)
         overlay_layout.setSpacing(0)
         overlay_layout.addWidget(self.checked_toggle)
@@ -121,6 +138,7 @@ class EditorPane(QWidget):
         self._text_edit.setCurrentCharFormat(QTextCharFormat())
         self._text_edit.setPlainText(xml_text)
         self._text_edit.blockSignals(False)
+        _pin_text_to_icon_strip(self._text_edit)
         self._baseline = self.get_xml()
         self._text_edit.reset_state()
         self._text_edit.setExtraSelections([])
@@ -134,11 +152,11 @@ class EditorPane(QWidget):
         norm = resolve_headword(headword.strip(), keep_acc)
         self._text_edit.mark_sub_hw(norm, occurrence_index, separate_occurrences)
 
-    def mark_main_non_d(self, headword, occurrence_index=0, keep_acc=0):
+    def mark_main_non_d(self, headword, occurrence_index=0, keep_acc=0, separate_occurrences=False):
         if not headword:
             return
         norm = resolve_headword(headword.strip(), keep_acc)
-        self._text_edit.mark_main_non_d(norm, occurrence_index)
+        self._text_edit.mark_main_non_d(norm, occurrence_index, separate_occurrences)
 
     def highlight_broken_links(self, spans):
         self._text_edit._broken_link_spans = list(spans)
@@ -188,10 +206,13 @@ class EditorPane(QWidget):
             html = format_entry(xml)
             self._author_edit.blockSignals(True)
             self._author_edit.setHtml(html)
+            justify_document(self._author_edit.document())
+            _pin_text_to_icon_strip(self._author_edit)
             self._author_edit.blockSignals(False)
         except ElementTree.ParseError:
             self._author_edit.blockSignals(True)
             self._author_edit.setPlainText(xml)
+            _pin_text_to_icon_strip(self._author_edit)
             self._author_edit.blockSignals(False)
 
     def _on_tab_changed(self, index):
@@ -254,6 +275,8 @@ class EditorPane(QWidget):
         finally:
             cursor.endEditBlock()
             self._text_edit.verticalScrollBar().setValue(scroll)
+            self._text_edit.setFocus(Qt.MouseFocusReason)
+            self._text_edit.ensureCursorVisible()
 
     def insert_tag(self, tag_name):
         cursor = self._text_edit.textCursor()
@@ -294,16 +317,15 @@ class EditorPane(QWidget):
                 return
 
             open_len = len(tag_name) + 2
+            start = cursor.position()
             cursor.insertText(f'<{tag_name}></{tag_name}>')
-            cursor.movePosition(
-                QTextCursor.MoveOperation.Left,
-                QTextCursor.MoveMode.MoveAnchor,
-                cursor.position() - open_len,
-            )
+            cursor.setPosition(start + open_len)
             self._text_edit.setTextCursor(cursor)
         finally:
             cursor.endEditBlock()
             self._text_edit.verticalScrollBar().setValue(scroll)
+            self._text_edit.setFocus(Qt.MouseFocusReason)
+            self._text_edit.ensureCursorVisible()
 
 
 class MarkupEditor(QWidget):
@@ -325,6 +347,14 @@ class MarkupEditor(QWidget):
                 btn = TagButton(tag_name, tag_name)
                 btn.clicked_with_tag.connect(self._on_tag_clicked)
                 toolbar.addWidget(btn)
+            if group_idx == 0 and TAG_DROPDOWN_TAGS:
+                self._tag_dropdown_button = QPushButton(EXPANDED_TRIANGLE_GLYPH)
+                self._tag_dropdown_button.setCursor(Qt.PointingHandCursor)
+                self._tag_dropdown_button.setFocusPolicy(Qt.NoFocus)
+                self._tag_dropdown_button.setFlat(True)
+                self._tag_dropdown_button.setStyleSheet(TAG_BUTTON_STYLE)
+                self._tag_dropdown_button.clicked.connect(self._show_tag_dropdown)
+                toolbar.addWidget(self._tag_dropdown_button)
 
         toolbar.addSpacing(EDITOR_TOOLBAR_GAP)
         for accent in COMBINING_ACCENTS:
@@ -348,3 +378,14 @@ class MarkupEditor(QWidget):
             self.pane.insert_combining_accent(tag_name)
         else:
             self.pane.insert_tag(tag_name)
+
+    def _show_tag_dropdown(self):
+        menu = QMenu(self)
+        for tag_name in TAG_DROPDOWN_TAGS:
+            action = menu.addAction(tag_name)
+            action.triggered.connect(
+                lambda checked=False, name=tag_name: self.pane.insert_tag(name)
+            )
+        menu.exec(self._tag_dropdown_button.mapToGlobal(
+            self._tag_dropdown_button.rect().bottomLeft()
+        ))

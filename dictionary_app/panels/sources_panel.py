@@ -7,7 +7,8 @@ from dictionary_app.utils.scroll_state import ScrollState
 from dictionary_app.utils.measure_scrollbars import overlay_right_inset
 from dictionary_app.localization import strings
 from dictionary_app.theme.layout_constants import (
-    BUTTON_SIZE, BAR_CONTENTS_MARGINS, BAR_SPACING, LAYOUT_MARGINS, LAYOUT_SPACING
+    BUTTON_SIZE, BAR_CONTENTS_MARGINS, BAR_SPACING, LAYOUT_MARGINS, LAYOUT_SPACING,
+    ICON_TEXT_MARGIN
 )
 from dictionary_app.widgets import IconButton, SearchBox, DictTextBrowser
 from dictionary_app.utils.compile_search_regex import compile_search_regex
@@ -71,6 +72,7 @@ class SourcesPanel:
         wrapper_layout.setSpacing(LAYOUT_SPACING)
 
         self.viewer = DictTextBrowser()
+        self.viewer.setViewportMargins(0, 0, BUTTON_SIZE.width(), 0)
         self.viewer.setReadOnly(True)
         self.viewer.setOpenExternalLinks(False)
         self.viewer.anchorClicked.connect(self._on_anchor_clicked)
@@ -129,6 +131,7 @@ class SourcesPanel:
         self.close_search_button.setVisible(True)
         self.floating_button.setVisible(False)
         self.search_line.setFocus()
+        self._update_floating_button_inset()
 
     def close_search_bar(self):
         self.search_visible = False
@@ -136,6 +139,7 @@ class SourcesPanel:
         self.search_line.setVisible(False)
         self.close_search_button.setVisible(False)
         self.floating_button.setVisible(True)
+        self._update_floating_button_inset()
 
     def _rebuild_content(self, **kwargs):
         self._ensure_loaded()
@@ -145,7 +149,7 @@ class SourcesPanel:
                 and not kwargs.get('marker_anchor')):
             self.original_content = self.content
         self._content_stale = False
-        self.viewer.setHtml(self.content)
+        self.viewer.setHtml(self.content, right_margin=ICON_TEXT_MARGIN)
 
     def _show_panel(self):
         self.container.show()
@@ -316,7 +320,7 @@ class SourcesPanel:
             else:
                 self.content = restored
                 self._content_stale = False
-                self.viewer.setHtml(self.content)
+                self.viewer.setHtml(self.content, right_margin=ICON_TEXT_MARGIN)
             self._pre_search_content = None
             self._pre_search_collapsed = None
             if self.current_anchor:
@@ -340,7 +344,7 @@ class SourcesPanel:
             if self._content_stale or self.content is None:
                 self._rebuild_content(marker_anchor=self.current_anchor)
             else:
-                self.viewer.setHtml(self.content)
+                self.viewer.setHtml(self.content, right_margin=ICON_TEXT_MARGIN)
             QApplication.processEvents()
             if self.current_anchor:
                 self.scroll_manager.scroll_to_anchor(self.current_anchor)

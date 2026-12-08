@@ -1,10 +1,13 @@
-FONT_STACK = "'Cambria'"
+FONT_FAMILY = 'Cambria'
+FONT_POINT_SIZE_BASE = 12
+FONT_STACK = f"'{FONT_FAMILY}'"
 EMOJI_FONT_FAMILY = 'Segoe UI Emoji'
 EMOJI_FONT_STACK = f"'{EMOJI_FONT_FAMILY}'"
 
-FONT_SIZE_BASE = '12pt'
+FONT_SIZE_BASE = f'{FONT_POINT_SIZE_BASE}pt'
 FONT_SIZE_HEADING_LARGE = '16pt'
 FONT_SIZE_HEADING_MEDIUM = '14pt'
+ENTRY_LINE_HEIGHT = 1.4
 
 BORDER_WIDTH_THIN = '1px'
 BORDER_WIDTH_THICK = '2px'
@@ -150,11 +153,12 @@ ENTRY_STYLESHEET = f"""
     body {{
         font-family: {FONT_STACK};
         font-size: {FONT_SIZE_BASE};
-        line-height: 1.4;
+        line-height: {ENTRY_LINE_HEIGHT};
         margin: 0;
         text-align: justify;
     }}
     .hw {{ font-weight: bold; font-style: normal; }}
+    .hw .st, .hw .st-link {{ font-weight: normal; font-style: italic; }}
     .g, .ex {{ font-style: italic; }}
     .i {{ font-style: italic; font-weight: normal; }}
     .st {{ font-style: italic; }}

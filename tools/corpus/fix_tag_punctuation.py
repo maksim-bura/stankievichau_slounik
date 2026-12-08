@@ -7,14 +7,14 @@ from dataclasses import dataclass
 from html import unescape
 from pathlib import Path
 
-TOOLS_DIR = Path(__file__).resolve().parent
-PROJECT_ROOT = TOOLS_DIR.parent
+SCRIPT_DIR = Path(__file__).resolve().parent
+PROJECT_ROOT = SCRIPT_DIR.parent.parent
 DEFAULT_PATH = PROJECT_ROOT / 'dictionary_app' / 'data'
 
 PROHIBITED_PAIRS = [
 ]
 
-FORGOT_PATH = TOOLS_DIR / 'fix_tag_punctuation_forget.json'
+FORGOT_PATH = SCRIPT_DIR / 'fix_tag_punctuation_forget.json'
 
 WRITE_PREFIX = 'write: '
 
@@ -73,6 +73,7 @@ class Candidate:
     d_block: Block | None = None
     entry_block: Block | None = None
     dash_inside: bool = False
+    period_inside: bool = False
 
 
 def _is_punctuation(char):
@@ -129,6 +130,9 @@ def _should_skip(candidate, text):
         return True
     if candidate.dash_inside:
         return candidate.tag in IDENTITY_TAGS
+    if candidate.period_inside:
+        content = _strip_tags(text[candidate.open_end:candidate.close_start])
+        return content[:-1].endswith(T_PERIOD_SUFFIXES)
     if candidate.tag == 'i' and candidate.punctuation.startswith(').'):
         content = text[candidate.open_end:candidate.close_start].strip()
         if POD_SEE_RE.fullmatch(content):
@@ -142,7 +146,12 @@ def _should_skip(candidate, text):
             and _has_outer_open_paren(text, candidate)
         ):
             return True
-    if candidate.tag == 't' and candidate.punctuation.startswith('.'):
+    if (
+        candidate.tag == 't'
+        and candidate.punctuation.startswith('.')
+        and not candidate.dash_inside
+        and not candidate.period_inside
+    ):
         content = _strip_tags(text[candidate.open_end:candidate.close_start])
         if content.endswith(T_PERIOD_SUFFIXES):
             return False
@@ -166,6 +175,17 @@ def _dash_inside_start(text, close_start):
     if '—' not in text[start:close_start]:
         return None
     return start
+
+
+def _period_inside_start(text, close_start):
+    if close_start == 0 or text[close_start - 1] != '.':
+        return None
+    start = close_start
+    while start > 0 and _is_punctuation(text[start - 1]):
+        start -= 1
+    if '—' in text[start:close_start]:
+        return None
+    return close_start - 1
 
 
 def _is_element_separator(gap):
@@ -359,6 +379,15 @@ def find_candidates(text):
                     d_block=d_block, entry_block=entry_block,
                     dash_inside=True,
                 ))
+            period_start = _period_inside_start(text, match.start())
+            if name == 't' and period_start is not None:
+                candidates.append(Candidate(
+                    block.open_start, block.open_end, match.start(),
+                    match.end(), match.end(), name,
+                    text[period_start:match.start()],
+                    d_block=d_block, entry_block=entry_block,
+                    period_inside=True,
+                ))
             continue
         if body.rstrip().endswith('/'):
             continue
@@ -507,6 +536,13 @@ def prepared_after(text, candidate, edits):
             + keep
             + text[close_start:close_end]
             + outside
+        )
+    if candidate.period_inside:
+        return (
+            text[start:close_start - len(candidate.punctuation)]
+            + candidate.punctuation[:-1]
+            + text[close_start:close_end]
+            + candidate.punctuation[-1:]
         )
     absorbed, rest = _split_punctuation(text[close_end:end])
     return (

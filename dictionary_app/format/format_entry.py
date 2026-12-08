@@ -5,7 +5,7 @@ from .link_handler import LinkHandler
 from .source_mapper import source_mapper
 from dictionary_app.utils.remove_accents import remove_accents
 from dictionary_app.utils.normalize_headword import strip_quotes
-from dictionary_app.utils.extract_content_text import d_hw_variants
+from dictionary_app.utils.extract_content_text import canonical_text, d_hw_variants
 from dictionary_app.utils.constants import (
     ARROW_MARKER, ENTRY_BULLET, SENSE_ANCHOR_PREFIX,
 )
@@ -13,7 +13,7 @@ from dictionary_app.utils.xml_schema import ATTR_ID, ATTR_HW, ATTR_ENTRY, ATTR_N
 
 _ITALIC_TEXT_TAGS = {'g', 'ex', 'i', 'st', 'see'}
 
-_PLAIN_PAREN_TAGS = _ITALIC_TEXT_TAGS | {'hw', 'lang'}
+_PLAIN_PAREN_TAGS = _ITALIC_TEXT_TAGS | {'hw', 'lang', 'omit'}
 
 _PAREN_WRAP_RE = re.compile(r'[()]')
 
@@ -74,6 +74,8 @@ def _source_match_text(element):
         parts.append(element.text)
     for child in element:
         if child.get(ATTR_EXCL) is not None:
+            parts.append(_mask_excluded_text(child))
+        elif child.tag in ('src', 'st'):
             parts.append(_mask_excluded_text(child))
         else:
             parts.append(_source_match_text(child))
@@ -312,7 +314,7 @@ def process_element(element, context, is_sources=False, current_variants=None):
 
         is_target_headword = False
         if context and context.subheadword and child.tag == 'hw':
-            child_hw_text = ''.join(child.itertext()).strip()
+            child_hw_text = canonical_text(child).strip()
             if child.get(ATTR_KEEP_ACC) is not None:
                 is_target_headword = child_hw_text == context.subheadword
             else:
@@ -358,22 +360,41 @@ def process_element(element, context, is_sources=False, current_variants=None):
                 entry_attr = child.get(ATTR_ENTRY)
                 hw_attr = child.get(ATTR_HW)
                 display_text = ''.join(child.itertext()).strip() or child.text or ''
-                see_text = strip_quotes(display_text) or display_text
+                canonical_display = canonical_text(child).strip() or display_text
+                see_text = strip_quotes(canonical_display) or canonical_display
                 if entry_attr:
                     entry_attr = strip_quotes(entry_attr)
                 if hw_attr:
                     hw_attr = strip_quotes(hw_attr)
+                _, see_sense_parts = LinkHandler.parse_link_text(see_text, keep_accents=True)
+                sense_suffix = ''
+                if see_sense_parts:
+                    sense_suffix = ' ' + ' '.join(str(part) for part in see_sense_parts)
                 if entry_attr:
-                    link_target = '%s|%s' % (entry_attr, hw_attr or see_text)
+                    target_part = hw_attr + sense_suffix if hw_attr else see_text
+                    link_target = '%s|%s' % (entry_attr, target_part)
                 elif hw_attr:
-                    link_target = hw_attr
+                    link_target = hw_attr + sense_suffix
                 else:
                     link_target = see_text
                     if see_text and any(grand == 'n' for grand in child) \
                             and re.match(r'^[,\s]*\d', child.tail or ''):
                         link_target += (child.tail or '')
                 if link_target:
-                    if entry_attr or hw_attr:
+                    if any(grand.tag == 'b' for grand in child.iter()):
+                        bold_word, bold_senses = LinkHandler.parse_link_text(
+                            see_text, keep_accents=True)
+                        if bold_word:
+                            bold_suffix = ''
+                            if bold_senses:
+                                bold_suffix = ' ' + ' '.join(str(part) for part in bold_senses)
+                            bold_display = process_element(
+                                child, context, is_sources, new_variants)
+                            link_html = LinkHandler.create_word_attr_link(
+                                bold_word + bold_suffix, bold_display)
+                        else:
+                            link_html = LinkHandler.create_link('see', link_target, display_text)
+                    elif entry_attr or hw_attr:
                         link_html = LinkHandler.create_word_attr_link(link_target, display_text)
                     else:
                         link_html = LinkHandler.create_link('see', link_target, display_text)
@@ -405,7 +426,7 @@ def process_element(element, context, is_sources=False, current_variants=None):
                 anchor_id = child.text.rstrip(':').rstrip('.')
                 parts.append(f'<span id="{anchor_id}" class="{tag_class}">{inner_html}</span>' if tag_class else f'<span id="{anchor_id}">{inner_html}</span>')
             elif not is_sources and child.tag == 'hw':
-                hw_text = ''.join(child.itertext()).strip() or child.text
+                hw_text = canonical_text(child).strip() or child.text
                 sep = ''
                 if child.tail and child.tail.startswith((',', ':', ';', '.', '…', '?')):
                     sep = child.tail[0]

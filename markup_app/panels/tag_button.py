@@ -18,6 +18,7 @@ class TagButton(QPushButton):
         super().__init__(label, parent)
         self._tag_name = tag_name
         self.setCursor(Qt.PointingHandCursor)
+        self.setFocusPolicy(Qt.NoFocus)
         self.setFlat(True)
         self.setStyleSheet(TAG_BUTTON_STYLE)
         self.clicked.connect(lambda: self.clicked_with_tag.emit(self._tag_name))

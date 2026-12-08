@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (
 from PySide6.QtCore import Qt, QPoint, QEvent, QRect, QItemSelectionModel, QTimer
 from PySide6.QtGui import QCursor
 from dictionary_app.utils.collapse_duplicates import collapse_with_identities
-from dictionary_app.utils.normalize_headword import resolve_headword
+from dictionary_app.utils.install_global_copy import install_global_copy
+from dictionary_app.utils.normalize_headword import resolve_headword, result_headword
 from dictionary_app.db.build_database import (
     build_database, delete_entry, get_source_path, reindex_entry
 )
@@ -81,6 +82,7 @@ class MarkupMainWindow(QMainWindow):
 
         self.setup_ui()
         self.load_styles()
+        install_global_copy(self)
 
         self.search_box.navigate_up.connect(
             lambda: navigate_rows(self.results_box, self.results_model, -1))
@@ -308,7 +310,7 @@ class MarkupMainWindow(QMainWindow):
             if self._broken_mode is not None:
                 displayed = self._broken_filter(displayed, self._broken_mode)
             identities = [
-                resolve_headword(r[1], r[6] if len(r) > 6 else 0)
+                resolve_headword(result_headword(r), r[6] if len(r) > 6 else 0)
                 for r in displayed
             ]
         else:
@@ -328,18 +330,18 @@ class MarkupMainWindow(QMainWindow):
         counts = {}
         for result in results:
             keep_acc = result[6] if len(result) > 6 else 0
-            key = (result[0], resolve_headword(result[1], keep_acc))
+            key = (result[0], resolve_headword(result_headword(result), keep_acc))
             counts[key] = counts.get(key, 0) + 1
-        by_id_headword = {(r[0], r[1]): r for r in results}
+        by_id_headword = {(r[0], result_headword(r)): r for r in results}
         rows = []
         for row, identity in zip(displayed, identities):
-            if (counts.get((row[0], identity), 0) > 1
-                    and self._is_sub_headword(row)):
-                main = by_id_headword.get(
-                    (row[0], self._db_main_headword(row[0])))
+            count = counts.get((row[0], identity), 0)
+            canonical_main = self._db_canonical_headword(row[0]) if count > 1 else None
+            if count > 1 and result_headword(row) != canonical_main:
+                main = by_id_headword.get((row[0], canonical_main))
                 if main is not None:
                     main_keep_acc = main[6] if len(main) > 6 else 0
-                    if identity == resolve_headword(main[1], main_keep_acc):
+                    if identity == resolve_headword(result_headword(main), main_keep_acc):
                         row = main
             rows.append(row)
         return rows
@@ -352,7 +354,7 @@ class MarkupMainWindow(QMainWindow):
         filtered = []
         for r in results:
             norm = row_norm(r[1])
-            row_flags = flags.get((r[4], r[0], norm)) or flags.get((r[4], None, norm))
+            row_flags = flags.get((r[4], r[0], norm))
             if not row_flags:
                 continue
             if wanted & row_flags:
@@ -569,6 +571,12 @@ class MarkupMainWindow(QMainWindow):
         row = cursor.fetchone()
         return row[0] if row else None
 
+    def _db_canonical_headword(self, entry_id):
+        cursor = self.search_engine._get_connection().cursor()
+        cursor.execute("SELECT canonical_headword FROM dictionary WHERE id=?", (entry_id,))
+        row = cursor.fetchone()
+        return row[0] if row else None
+
     def _is_sub_headword(self, result):
         key = (result[0], result[1])
         cached = self._sub_headword_cache.get(key)
@@ -611,7 +619,8 @@ class MarkupMainWindow(QMainWindow):
             self.editor.pane.mark_sub_hw(
                 result[1], occurrence, keep_acc, separate_occurrences)
         else:
-            self.editor.pane.mark_main_non_d(result[1], occurrence, keep_acc)
+            self.editor.pane.mark_main_non_d(
+                result[1], occurrence, keep_acc, separate_occurrences)
 
     def _on_checked_toggle(self):
         if not self.current_result:

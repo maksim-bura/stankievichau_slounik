@@ -6,7 +6,8 @@ from dictionary_app.utils.normalize_headword import has_keep_acc, resolve_headwo
 from markup_app.localization import strings
 from markup_app.services.broken_link_analyzer import OUTCOME_RESOLVED
 from markup_app.services.link_text import (
-    attr_matches, normalize_headword, split_sense_tail, strip_tags
+    attr_matches, canonical_markup_text, normalize_headword,
+    split_attr_sense_tail, split_sense_tail
 )
 from markup_app.utils.xml_patterns import ATTR_ID_RE, HW_ATTRS_TEXT_RE
 
@@ -35,7 +36,7 @@ def build_link_marks(broken_links, text, entry_id):
     cur_hw_ids = set()
     cur_hw_norms = set()
     for hw_match in HW_ATTRS_TEXT_RE.finditer(text):
-        raw_hw = strip_tags(hw_match.group(2)).strip()
+        raw_hw = canonical_markup_text(hw_match.group(2)).strip()
         if not raw_hw:
             continue
         cur_hws.append(raw_hw)
@@ -47,8 +48,8 @@ def build_link_marks(broken_links, text, entry_id):
             cur_hw_ids.add(hw_id_match.group(1))
 
     def still_targets(occ):
-        ea = occ['entry_attr']
-        ha = occ['hw_attr']
+        ea = split_attr_sense_tail(occ['entry_attr'])[0]
+        ha = split_attr_sense_tail(occ['hw_attr'])[0]
         if ea:
             if not ((cur_link and attr_matches(ea, cur_link))
                     or any(attr_matches(ea, h) for h in cur_hws)):
@@ -104,7 +105,7 @@ def build_link_marks(broken_links, text, entry_id):
     highlights = {}
     for match in HW_ATTRS_TEXT_RE.finditer(text):
         hw_id = ATTR_ID_RE.search(match.group(1))
-        hw_text = strip_tags(match.group(2)).strip()
+        hw_text = canonical_markup_text(match.group(2)).strip()
         inner = resolve_headword(hw_text, has_keep_acc(match.group(1)))
         if (inner in target_norms
                 or any(attr_matches(attr, hw_text) for attr in g_attrs)

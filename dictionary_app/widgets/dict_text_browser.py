@@ -2,6 +2,7 @@ from PySide6.QtWidgets import QStyle, QStyleOptionFrame, QProxyStyle, QTextBrows
 from PySide6.QtGui import QTextDocument
 from dictionary_app.theme.layout_constants import DOCUMENT_MARGIN
 from dictionary_app.theme.styles import ENTRY_STYLESHEET
+from dictionary_app.utils.justify_document import justify_document
 from dictionary_app.utils.constants import SCHEME_WORD, SCHEME_SOURCE, SCHEME_PREVIEW
 
 
@@ -37,13 +38,14 @@ class DictTextBrowser(QTextBrowser):
             return
         super().setSource(url)
 
-    def setHtml(self, html):
+    def setHtml(self, html, right_margin=DOCUMENT_MARGIN):
         document = QTextDocument()
         document.setDefaultStyleSheet(ENTRY_STYLESHEET)
         document.setHtml(html)
+        justify_document(document)
         frame_format = document.rootFrame().frameFormat()
         frame_format.setLeftMargin(DOCUMENT_MARGIN)
-        frame_format.setRightMargin(DOCUMENT_MARGIN)
+        frame_format.setRightMargin(right_margin)
         document.rootFrame().setFrameFormat(frame_format)
         previous = self._document
         self.setDocument(document)

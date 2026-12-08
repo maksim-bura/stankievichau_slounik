@@ -13,6 +13,6 @@ build/
 *.db-journal
 *.db-wal
 *.db-shm
-tools/*.xlsx
-tools/*.rtf
+tools/exports/output/*.xlsx
+tools/exports/output/*.rtf
 db/test_*.py

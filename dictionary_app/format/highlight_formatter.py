@@ -12,14 +12,16 @@ _RESTORE_PASSES = 2
 
 
 class HighlightFormatter:
-    def apply_highlight(self, formatted_html, pattern, normalize=True, exclude_classes=None):
+    def apply_highlight(self, formatted_html, pattern, normalize=True,
+                        exclude_classes=None, protect_anchors=True):
         all_saved = []
         protected = formatted_html
 
         def _save_a(m):
             all_saved.append(m.group(1))
             return f'\x00A{len(all_saved)-1}\x00'
-        protected = _ANCHOR_RANGE_RE.sub(_save_a, protected)
+        if protect_anchors:
+            protected = _ANCHOR_RANGE_RE.sub(_save_a, protected)
 
         if exclude_classes:
             for cls in exclude_classes:

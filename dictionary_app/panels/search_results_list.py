@@ -1,7 +1,7 @@
 from PySide6.QtCore import Qt, QAbstractListModel, QModelIndex, QItemSelectionModel
 from PySide6.QtWidgets import QListView
 from dictionary_app.utils.collapse_duplicates import collapse_with_identities
-from dictionary_app.utils.normalize_headword import resolve_headword
+from dictionary_app.utils.normalize_headword import resolve_headword, result_headword
 from dictionary_app.utils.item_roles import ROLE_HEADWORD
 from dictionary_app.theme.layout_constants import RESULTS_MIN_WIDTH
 from dictionary_app.widgets import (
@@ -62,7 +62,7 @@ class SearchResultsList:
         self._index_results(identities)
 
         self._model.set_rows([
-            (identity, result[1])
+            (identity, result_headword(result))
             for identity, result in zip(identities, results)
         ])
 
@@ -75,11 +75,11 @@ class SearchResultsList:
         by_id = {}
         if identities is None:
             identities = [
-                resolve_headword(result[1], result[6] if len(result) > 6 else 0)
+                resolve_headword(result_headword(result), result[6] if len(result) > 6 else 0)
                 for result in self.current_results
             ]
         for result, identity in zip(self.current_results, identities):
-            headword = result[1]
+            headword = result_headword(result)
             by_headword.setdefault(headword, result)
             by_identity.setdefault(identity, result)
             by_id.setdefault(result[0], result)
@@ -127,16 +127,21 @@ class SearchResultsList:
 
     def _present_clicked(self, result, formatter, display_entry, scroll_to_anchor):
         main_headword = self.search_engine.get_main_headword(result[0], result[2])
+        duplicate_main = self.search_engine.get_duplicate_main_headword(result[0], result[2])
         keep_acc = result[6] if len(result) > 6 else 0
+        headword = result_headword(result)
 
-        if result[1] != main_headword:
-            formatter.set_target_subheadword(result[1])
-            applied_target = result[1]
+        if headword != main_headword:
+            formatter.set_target_subheadword(headword)
+            applied_target = headword
+        elif duplicate_main is not None:
+            formatter.set_target_subheadword(duplicate_main)
+            applied_target = duplicate_main
         else:
             formatter.clear_target()
             applied_target = None
 
         display_entry(result)
-        scroll_to_anchor(resolve_headword(result[1], keep_acc))
+        scroll_to_anchor(resolve_headword(headword, keep_acc))
         self.navigation_bar.clear()
         return applied_target

@@ -211,7 +211,7 @@ def main():
         if result.returncode != 0:
             print('compileall failed:\n%s' % (result.stdout + result.stderr))
             return 1
-        print('compileall: ok; next run tools/check_cleanup.py')
+        print('compileall: ok; next run tools/checks/check_cleanup.py')
     return 0
 
 
